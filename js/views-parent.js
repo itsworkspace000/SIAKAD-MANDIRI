@@ -336,6 +336,14 @@ window.ParentViews = (function () {
                   <p class="text-[11px] text-slate-400 mb-2">Administrasi & Status Pendidikan</p>
                   ${fieldRow('Nomor Akta Kelahiran', student.no_akta_kelahiran, 'Nomor Kartu Keluarga (KK)', student.no_kk)}
                   ${fieldRow('Asal Sekolah Sebelumnya', student.asal_sekolah || '-', 'Catatan Khusus / Alergi', student.catatan_alergi)}
+                  <div class="pt-3 flex flex-wrap gap-2 text-xs">
+                    ${student.dok_kk_url
+                      ? `<button onclick="Modals.openImageModal('${esc(student.dok_kk_url)}','Dokumen Kartu Keluarga (KK)')" class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold hover:bg-emerald-100">Lihat Dokumen KK</button>`
+                      : `<span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 font-semibold">KK belum diunggah TU</span>`}
+                    ${student.dok_akta_url
+                      ? `<button onclick="Modals.openImageModal('${esc(student.dok_akta_url)}','Dokumen Akta Kelahiran')" class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold hover:bg-emerald-100">Lihat Akta Kelahiran</button>`
+                      : `<span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 font-semibold">Akta belum diunggah TU</span>`}
+                  </div>
                 </div>
 
                 <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex items-start gap-2.5 text-xs text-slate-600">
@@ -460,18 +468,18 @@ window.ParentViews = (function () {
                   ${cells.map(c => {
                     if (!c) return `<div class="bg-slate-50/70 min-h-[68px]"></div>`;
                     if (c.holiday) {
-                      return `<div class="bg-violet-50/75 min-h-[68px] p-2 flex flex-col justify-between">
+                      return `<div class="bg-red-50/80 min-h-[68px] p-2 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                          <span class="text-xs font-extrabold text-violet-900">${c.day}</span>
-                          <span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[9px] font-bold">Libur</span>
+                          <span class="text-xs font-extrabold text-red-700">${c.day}</span>
+                          <span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[9px] font-bold">Libur</span>
                         </div>
-                        <p class="text-[9px] font-semibold text-violet-800 leading-tight truncate" title="${esc(c.ket)}">${esc(c.ket || 'Hari Libur')}</p>
+                        <p class="text-[9px] font-semibold text-red-700 leading-tight truncate" title="${esc(c.ket)}">${esc(c.ket || 'Hari Libur')}</p>
                       </div>`;
                     }
                     if (c.isWeekend || c.status === 'Libur') {
-                      return `<div class="bg-white min-h-[68px] p-2 flex flex-col justify-between">
-                        <span class="text-xs font-bold text-slate-700">${c.day}</span>
-                        <span class="text-[10px] text-slate-400">Libur</span>
+                      return `<div class="bg-red-50/35 min-h-[68px] p-2 flex flex-col justify-between">
+                        <span class="text-xs font-bold text-red-400">${c.day}</span>
+                        <span class="text-[10px] text-red-400 font-medium">Libur</span>
                       </div>`;
                     }
                     const styleMap = {
@@ -889,9 +897,11 @@ window.ParentViews = (function () {
       </div>`;
   }
 
-  // ==================== 5. CATERING TK (KHUSUS TK — PILIHAN ORANG TUA + KALKULATOR DEPOSIT) ====================
+  // ==================== 5. CATERING TK (KHUSUS TK — PILIHAN ORANG TUA + KALENDER + KUOTA ADMIN) ====================
   function computeCateringPlan(tipe, daysArr, weeks, rate, settings) {
-    const activeDays = tipe === 'WAJIB' ? ['Kam'] : (tipe === 'PILIHAN' ? daysArr : []);
+    const activeDays = tipe === 'WAJIB'
+      ? ['Kam']
+      : (tipe === 'FULL' ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum'] : (tipe === 'PILIHAN' ? daysArr : []));
     if (!activeDays.length) return { scheduledDates: [], count: 0, totalCost: 0 };
 
     const totalCalDays = weeks * 7;
@@ -922,9 +932,38 @@ window.ParentViews = (function () {
 
     const curTipe = state.ui.catDraftTipe || student.catering_tipe || 'WAJIB';
     const curDaysRaw = state.ui.catDraftDays || (student.catering_hari ? String(student.catering_hari).split(',').map(x => x.trim()).filter(Boolean) : ['Sen', 'Rab', 'Kam']);
-    const curDays = curTipe === 'WAJIB' ? ['Kam'] : (curTipe === 'TIDAK' ? [] : curDaysRaw);
+    const curDays = curTipe === 'WAJIB'
+      ? ['Kam']
+      : (curTipe === 'FULL' ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum'] : (curTipe === 'TIDAK' ? [] : curDaysRaw));
     const weeks = Number(state.ui.catDraftWeeks || 1);
 
+    // Kalender bulan catering
+    const curMo = getTodayStr().slice(0, 7);
+    const catMonth = state.ui.catCalMonth || curMo;
+    const [cyStr, cmStr] = catMonth.split('-');
+    const cy = Number(cyStr), cm = Number(cmStr) - 1;
+    const cFirstDay = new Date(cy, cm, 1).getDay();
+    const cOffset = (cFirstDay + 6) % 7;
+    const cDaysInMonth = new Date(cy, cm + 1, 0).getDate();
+    const cMonthTitle = `${MONTHS_ID[cm]} ${cy}`;
+    const cMonthKeys = [...new Set([curMo, '2026-12', '2027-01', '2026-11'])].sort().reverse();
+    const adminQuota = (state.data.settings.catering_monthly_quota || {})[catMonth];
+
+    const calCells = [];
+    let monthCateringCount = 0;
+    for (let i = 0; i < cOffset; i++) calCells.push(null);
+    for (let d = 1; d <= cDaysInMonth; d++) {
+      const ds = `${catMonth}-${String(d).padStart(2, '0')}`;
+      const dow = new Date(cy, cm, d).getDay();
+      const dShort = getDayShort(ds);
+      const isWeekend = dow === 0 || dow === 6;
+      const hol = isHoliday(ds, 'TK', state.data.settings);
+      const isCatDay = !isWeekend && !hol && curDays.includes(dShort);
+      if (isCatDay) monthCateringCount++;
+      calCells.push({ day: d, ds, isWeekend, hol, isCatDay });
+    }
+
+    const tipeLabel = (t) => t === 'FULL' ? 'Catering Full' : (t === 'PILIHAN' ? 'Custom / Pilihan' : (t === 'TIDAK' ? 'Tidak Ikut' : 'Catering Wajib'));
     const plan = computeCateringPlan(curTipe, curDays, weeks, rate, state.data.settings);
     const mustDeposit = Math.max(0, plan.totalCost - m.catBalance);
     const isModified = (curTipe !== (student.catering_tipe || 'WAJIB')) || (curTipe === 'PILIHAN' && curDays.join(',') !== String(student.catering_hari || ''));
@@ -937,7 +976,7 @@ window.ParentViews = (function () {
               <h2 class="text-xl font-extrabold text-slate-900">Catering Sehat Khusus TK</h2>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">KHUSUS TK</span>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Orang tua bebas memilih: <b>Catering Wajib (Kamis saja)</b> atau <b>Catering Pilihan (pilih hari sendiri)</b> • ${formatRp(rate)}/hadir</p>
+            <p class="text-xs text-slate-500 mt-0.5">Pilihan: <b>Wajib (Kamis)</b>, <b>Full (Sen–Jum)</b>, <b>Custom</b>, atau <b>Tidak Ikut</b> • ${formatRp(rate)}/hari hadir</p>
           </div>
           <button onclick="Modals.openCateringTopupModal('${esc(student.student_id)}', ${mustDeposit > 0 ? mustDeposit : 100000})"
             class="px-4 py-2.5 rounded-xl ${isDeficit ? 'bg-red-600 hover:bg-red-700' : 'bg-teal-600 hover:bg-teal-700'} text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm self-start sm:self-auto">
@@ -957,8 +996,9 @@ window.ParentViews = (function () {
             <button onclick="Modals.openCateringTopupModal('${esc(student.student_id)}', ${Math.max(Math.abs(m.catBalance), mustDeposit)})" class="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 whitespace-nowrap">Top-Up Sekarang</button>
           </div>` : ''}
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          ${kpiCard({ title: 'Kepesertaan Aktif', value: student.catering_tipe === 'PILIHAN' ? 'Catering Pilihan' : (student.catering_tipe === 'TIDAK' ? 'Tidak Mengikuti' : 'Catering Wajib'), sub: student.catering_tipe === 'PILIHAN' ? `Hari: ${student.catering_hari}` : (student.catering_tipe === 'TIDAK' ? 'Nonaktif sementara' : 'Setiap Hari Kamis'), icon: 'utensils', tone: 'teal' })}
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          ${kpiCard({ title: 'Kepesertaan Aktif', value: tipeLabel(student.catering_tipe || 'WAJIB'), sub: student.catering_tipe === 'PILIHAN' ? `Hari: ${student.catering_hari}` : (student.catering_tipe === 'FULL' ? 'Senin – Jumat' : (student.catering_tipe === 'TIDAK' ? 'Nonaktif' : 'Setiap Hari Kamis')), icon: 'utensils', tone: 'teal' })}
+          ${kpiCard({ title: 'Total Hari Catering Bln Ini', value: adminQuota !== undefined ? `${adminQuota} Hari` : `${monthCateringCount} Hari`, sub: adminQuota !== undefined ? `Diatur Admin (${cMonthTitle})` : `Sesuai jadwal (${cMonthTitle})`, icon: 'calendar-check', tone: 'navy' })}
           ${kpiCard({ title: 'Pemakaian Bulan Ini', value: formatRp(m.catUsedOnly), sub: `${Math.round(m.catUsedOnly / rate)} hari hadir × ${formatRp(rate)}`, icon: 'calculator', tone: 'blue' })}
           ${kpiCard({ title: 'Sisa Deposit Catering', value: formatRp(m.catBalance), sub: isDeficit ? 'Saldo Minus / Perlu Top-Up' : `Total Top-Up: ${formatRp(m.catTopup)}`, icon: isDeficit ? 'alert-octagon' : 'wallet', tone: isDeficit ? 'red' : 'teal', alert: isDeficit })}
         </div>
@@ -968,35 +1008,39 @@ window.ParentViews = (function () {
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-extrabold text-slate-900">Atur Kepesertaan & Hitung Deposit Catering TK</h3>
-              <p class="text-xs text-slate-500">Pilih tipe kepesertaan dan rencana minggu untuk melihat total biaya yang perlu didepositkan.</p>
+              <p class="text-xs text-slate-500">Pilih tipe kepesertaan untuk melihat penanda otomatis di kalender & total biaya deposit.</p>
             </div>
             ${isModified ? `<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Pilihan belum disimpan</span>` : ''}
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div class="lg:col-span-7 space-y-4">
-              <!-- Pilihan Tipe -->
+              <!-- 4 Pilihan Tipe -->
               <div>
                 <p class="text-[11px] font-bold text-slate-600 uppercase mb-2">1. Pilih Tipe Kepesertaan</p>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button type="button" onclick="ParentViews.setCatTipe('WAJIB')" class="p-3 rounded-xl border text-left transition ${curTipe === 'WAJIB' ? 'bg-teal-600 text-white border-teal-600 shadow-sm' : 'bg-white border-slate-200 hover:border-teal-400'}">
-                    <p class="text-xs font-extrabold">Catering Wajib</p>
-                    <p class="text-[11px] mt-0.5 ${curTipe === 'WAJIB' ? 'text-teal-100' : 'text-slate-500'}">Khusus hari Kamis saja</p>
+                    <p class="text-xs font-extrabold">Wajib</p>
+                    <p class="text-[10px] mt-0.5 ${curTipe === 'WAJIB' ? 'text-teal-100' : 'text-slate-500'}">Kamis saja</p>
+                  </button>
+                  <button type="button" onclick="ParentViews.setCatTipe('FULL')" class="p-3 rounded-xl border text-left transition ${curTipe === 'FULL' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white border-slate-200 hover:border-emerald-400'}">
+                    <p class="text-xs font-extrabold">Full</p>
+                    <p class="text-[10px] mt-0.5 ${curTipe === 'FULL' ? 'text-emerald-100' : 'text-slate-500'}">Senin – Jumat</p>
                   </button>
                   <button type="button" onclick="ParentViews.setCatTipe('PILIHAN')" class="p-3 rounded-xl border text-left transition ${curTipe === 'PILIHAN' ? 'bg-brand-800 text-white border-brand-800 shadow-sm' : 'bg-white border-slate-200 hover:border-brand-600'}">
-                    <p class="text-xs font-extrabold">Catering Pilihan</p>
-                    <p class="text-[11px] mt-0.5 ${curTipe === 'PILIHAN' ? 'text-blue-100' : 'text-slate-500'}">Pilih hari sesuai keinginan</p>
+                    <p class="text-xs font-extrabold">Custom</p>
+                    <p class="text-[10px] mt-0.5 ${curTipe === 'PILIHAN' ? 'text-blue-100' : 'text-slate-500'}">Pilih hari sendiri</p>
                   </button>
                   <button type="button" onclick="ParentViews.setCatTipe('TIDAK')" class="p-3 rounded-xl border text-left transition ${curTipe === 'TIDAK' ? 'bg-slate-800 text-white border-slate-800 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-400'}">
                     <p class="text-xs font-extrabold">Tidak Ikut</p>
-                    <p class="text-[11px] mt-0.5 ${curTipe === 'TIDAK' ? 'text-slate-300' : 'text-slate-500'}">Bawa bekal dari rumah</p>
+                    <p class="text-[10px] mt-0.5 ${curTipe === 'TIDAK' ? 'text-slate-300' : 'text-slate-500'}">Bawa bekal</p>
                   </button>
                 </div>
               </div>
 
               <!-- Pilihan Hari -->
               <div>
-                <p class="text-[11px] font-bold text-slate-600 uppercase mb-2">2. ${curTipe === 'WAJIB' ? 'Hari Catering Wajib (Kamis)' : (curTipe === 'PILIHAN' ? 'Pilih Hari Catering (Bisa >1 Hari)' : 'Tidak Ada Hari Dipilih')}</p>
+                <p class="text-[11px] font-bold text-slate-600 uppercase mb-2">2. ${curTipe === 'WAJIB' ? 'Hari Catering Wajib (Kamis)' : (curTipe === 'FULL' ? 'Semua Hari Efektif (Senin – Jumat)' : (curTipe === 'PILIHAN' ? 'Pilih Hari Catering Custom (Bisa >1 Hari)' : 'Tidak Ada Hari Dipilih'))}</p>
                 <div class="flex flex-wrap gap-2">
                   ${DAY_LABELS.map(d => {
                     const checked = curDays.includes(d.key);
@@ -1029,9 +1073,10 @@ window.ParentViews = (function () {
                 <span class="px-2 py-0.5 rounded bg-white/10 font-bold text-teal-300">${plan.count} Hari Efektif</span>
               </div>
               <div class="text-xs space-y-1.5 border-y border-white/10 py-3">
-                <div class="flex justify-between"><span class="text-slate-400">Hari Terpilih</span><b class="text-right">${curDays.length ? curDays.join(', ') : 'Tidak ada'}</b></div>
+                <div class="flex justify-between"><span class="text-slate-400">Tipe / Hari</span><b class="text-right">${tipeLabel(curTipe)}${curDays.length ? ` (${curDays.join(', ')})` : ''}</b></div>
                 <div class="flex justify-between"><span class="text-slate-400">Total Biaya (${plan.count} × ${formatRp(rate)})</span><b>${formatRp(plan.totalCost)}</b></div>
                 <div class="flex justify-between"><span class="text-slate-400">Saldo Deposit Saat Ini</span><b class="${m.catBalance < 0 ? 'text-red-400' : 'text-emerald-400'}">${formatRp(m.catBalance)}</b></div>
+                ${adminQuota !== undefined ? `<div class="flex justify-between"><span class="text-slate-400">Target Admin (${esc(catMonth)})</span><b class="text-teal-300">${adminQuota} Hari</b></div>` : ''}
               </div>
               <div class="flex items-center justify-between">
                 <div>
@@ -1044,6 +1089,57 @@ window.ParentViews = (function () {
                 <button type="button" onclick="ParentViews.saveAndTopupCatering('${esc(student.student_id)}', ${mustDeposit > 0 ? mustDeposit : Math.max(plan.totalCost, rate)})" class="flex-1 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold transition">Simpan & Deposit</button>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- Kalender Catering TK Bulanan -->
+        <div class="card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Kalender Jadwal Catering — ${esc(cMonthTitle)}</h3>
+              <p class="text-xs text-slate-500">Tanggal bertanda <span class="font-bold text-teal-700">Catering</span> mengikuti pilihan aktif Anda (${monthCateringCount} hari di bulan ini${adminQuota !== undefined ? `, kuota admin: ${adminQuota} hari` : ''}). Hari libur ditandai warna merah tipis.</p>
+            </div>
+            <select onchange="App.setUi('catCalMonth', this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white text-slate-800 self-start sm:self-auto">
+              ${cMonthKeys.map(mk => {
+                const [yy, mm] = mk.split('-');
+                return `<option value="${mk}" ${catMonth === mk ? 'selected' : ''}>${MONTHS_ID[Number(mm) - 1]} ${yy}</option>`;
+              }).join('')}
+            </select>
+          </div>
+
+          <div class="border border-slate-200 rounded-xl overflow-hidden">
+            <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-[11px] font-bold text-slate-600 py-2">
+              <div>Senin</div><div>Selasa</div><div>Rabu</div><div>Kamis</div><div>Jumat</div><div class="text-red-500">Sabtu</div><div class="text-red-500">Minggu</div>
+            </div>
+            <div class="grid grid-cols-7 bg-slate-200 gap-px">
+              ${calCells.map(c => {
+                if (!c) return `<div class="bg-slate-50/70 min-h-[64px]"></div>`;
+                if (c.hol) {
+                  return `<div class="bg-red-50/80 min-h-[64px] p-2 flex flex-col justify-between">
+                    <div class="flex items-center justify-between"><span class="text-xs font-extrabold text-red-700">${c.day}</span><span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[9px] font-bold">Libur</span></div>
+                    <p class="text-[9px] font-semibold text-red-700 truncate" title="${esc(c.hol.keterangan)}">${esc(c.hol.keterangan)}</p>
+                  </div>`;
+                }
+                if (c.isWeekend) {
+                  return `<div class="bg-red-50/35 min-h-[64px] p-2 flex flex-col justify-between">
+                    <span class="text-xs font-bold text-red-400">${c.day}</span>
+                    <span class="text-[10px] text-red-400 font-medium">Libur</span>
+                  </div>`;
+                }
+                if (c.isCatDay) {
+                  return `<div class="bg-teal-50/90 min-h-[64px] p-2 flex flex-col justify-between">
+                    <div class="flex items-center justify-between"><span class="text-xs font-extrabold text-teal-900">${c.day}</span><span class="w-4 h-4 rounded-full bg-teal-600 text-white flex items-center justify-center"><i data-lucide="utensils" class="w-2.5 h-2.5"></i></span></div>
+                    <span class="text-[10px] font-bold text-teal-700">Catering</span>
+                  </div>`;
+                }
+                return `<div class="bg-white min-h-[64px] p-2"><span class="text-xs font-semibold text-slate-500">${c.day}</span></div>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-4 text-[11px] text-slate-600">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-teal-100 border border-teal-400"></span> Hari Catering (${monthCateringCount} hari)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-red-100 border border-red-300"></span> Hari Libur Sekolah / Akhir Pekan</span>
           </div>
         </div>
 
@@ -1109,6 +1205,8 @@ window.ParentViews = (function () {
   function setCatTipe(tipe) {
     App.setUi('catDraftTipe', tipe, true);
     if (tipe === 'WAJIB') App.setUi('catDraftDays', ['Kam'], true);
+    else if (tipe === 'FULL') App.setUi('catDraftDays', ['Sen', 'Sel', 'Rab', 'Kam', 'Jum'], true);
+    else if (tipe === 'TIDAK') App.setUi('catDraftDays', [], true);
     else if (tipe === 'PILIHAN' && (!App.state.ui.catDraftDays || !App.state.ui.catDraftDays.length)) {
       App.setUi('catDraftDays', ['Sen', 'Rab', 'Kam'], true);
     }
@@ -1127,7 +1225,11 @@ window.ParentViews = (function () {
   async function saveCateringPref(studentId, silent = false) {
     const st = App.state.data.students.find(x => x.student_id === studentId);
     const tipe = App.state.ui.catDraftTipe || (st ? st.catering_tipe : 'WAJIB') || 'WAJIB';
-    const days = tipe === 'WAJIB' ? ['Kam'] : (tipe === 'TIDAK' ? [] : (App.state.ui.catDraftDays || (st && st.catering_hari ? String(st.catering_hari).split(',').map(x => x.trim()) : ['Sen', 'Rab', 'Kam'])));
+    const days = tipe === 'WAJIB'
+      ? ['Kam']
+      : (tipe === 'FULL'
+        ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum']
+        : (tipe === 'TIDAK' ? [] : (App.state.ui.catDraftDays || (st && st.catering_hari ? String(st.catering_hari).split(',').map(x => x.trim()) : ['Sen', 'Rab', 'Kam']))));
     try {
       await API.saveCateringPreference({ student_id: studentId, catering_tipe: tipe, catering_hari: days.join(',') }, App.state.session);
       await App.sync(true);
