@@ -164,20 +164,21 @@ window.Modals = (function () {
   }
 
   // ==================== 2. CATERING TOP-UP (PARENT & ADMIN) ====================
-  function openCateringTopupModal(studentId) {
+  function openCateringTopupModal(studentId, defaultNominal = 100000) {
     uploadedFileState = null;
     const st = App.state.data.students.find(s => s.student_id === studentId);
     const banks = App.state.data.settings.bank_accounts || [];
+    const nomVal = Math.max(10000, Math.round(Number(defaultNominal || 100000)));
     show('Top-Up Saldo Deposit Catering TK', `
       <form onsubmit="Modals.submitCateringTopupForm(event, '${esc(studentId)}')" class="space-y-4">
         <div class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900">
-          <b>${esc(st.nama_lengkap)} (${esc(st.kelas)})</b> • Tarif Rp 10.000/hari hadir. Saldo positif otomatis berlanjut ke bulan berikutnya.
+          <b>${esc(st.nama_lengkap)} (${esc(st.kelas)})</b> • Tarif Rp 10.000/hari hadir (${st.catering_tipe === 'PILIHAN' ? `Pilihan: ${esc(st.catering_hari)}` : (st.catering_tipe === 'TIDAK' ? 'Tidak Ikut' : 'Wajib: Kamis')}). Saldo positif otomatis berlanjut ke bulan berikutnya.
         </div>
         <div class="flex flex-wrap gap-2">
-          ${[100000, 150000, 200000, 250000, 300000].map(amt => `<button type="button" onclick="document.getElementById('topup-nom').value=${amt}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-xs font-bold">${formatRp(amt)}</button>`).join('')}
+          ${[30000, 50000, 100000, 150000, 200000].map(amt => `<button type="button" onclick="document.getElementById('topup-nom').value=${amt}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-xs font-bold">${formatRp(amt)}</button>`).join('')}
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Nominal Top-Up (Rp)</label><input id="topup-nom" name="nominal" type="number" min="10000" required value="200000" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-extrabold text-teal-800" /></div>
+          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Nominal Top-Up (Rp)</label><input id="topup-nom" name="nominal" type="number" min="10000" required value="${nomVal}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-extrabold text-teal-800" /></div>
           <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Bank Tujuan</label><select name="metode_bank" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">${banks.map(b => `<option value="${esc(b.bank)}">${esc(b.bank)}</option>`).join('')}</select></div>
         </div>
         ${fileUploadHtml('Upload Bukti Transfer Top-Up')}
@@ -418,8 +419,28 @@ window.Modals = (function () {
 
   function downloadStudentTemplate() {
     const sample = [
-      { NISN: '3204099001', NIS: '26901', 'Nama Lengkap': 'Raka Pradipta', 'Tanggal Lahir': '2021-06-15', Jenjang: 'TK', Kelas: 'TK-A (Pelangi)', 'Nama Ortu': 'Ibu Lestari', 'No. WA': '6281299990001', 'Status Catering': 'WAJIB', Kode_Diskon: '', Status: 'Aktif' },
-      { NISN: '3204099002', NIS: '23902', 'Nama Lengkap': 'Nadia Kusuma', 'Tanggal Lahir': '2018-09-20', Jenjang: 'SD', Kelas: 'SD-2', 'Nama Ortu': 'Pak Hendra', 'No. WA': '6281299990002', 'Status Catering': 'TIDAK', Kode_Diskon: 'DOMISILI', Status: 'Aktif' }
+      {
+        NISN: '3204099001', NIS: '26901', 'Nama Lengkap': 'Raka Pradipta', 'Nama Panggilan': 'Raka',
+        Gender: 'L', 'Tanggal Lahir': '2021-06-15', 'Tempat Tanggal Lahir': 'Bandung, 15 Juni 2021',
+        Agama: 'Islam', 'Anak Ke': '1 dari 2', Alamat: 'Jl. Melati No. 10, Bandung',
+        'Golongan Darah': 'O', 'Status Keluarga': 'Anak Kandung', Jenjang: 'TK', Kelas: 'TK-A (Pelangi)',
+        'Tanggal Masuk': '2026-07-15', 'Nama Ayah': 'Budi Pradipta', 'Pekerjaan Ayah': 'Wiraswasta',
+        'Nama Ibu / Wali': 'Ibu Lestari', 'Pekerjaan Ibu': 'Ibu Rumah Tangga', 'No. WA': '6281299990001',
+        'Alamat Wali': 'Sama dengan alamat siswa', 'No. Akta Kelahiran': 'AK-2021-9001', 'No. KK': '32040920260001',
+        'Asal Sekolah': '-', 'Catatan Alergi': 'Tidak ada alergi',
+        'Status Catering': 'WAJIB', 'Hari Catering': 'Kam', Kode_Diskon: '', Status: 'Aktif'
+      },
+      {
+        NISN: '3204099002', NIS: '23902', 'Nama Lengkap': 'Nadia Kusuma', 'Nama Panggilan': 'Nadia',
+        Gender: 'P', 'Tanggal Lahir': '2018-09-20', 'Tempat Tanggal Lahir': 'Cimahi, 20 September 2018',
+        Agama: 'Islam', 'Anak Ke': '2 dari 2', Alamat: 'Jl. Mawar No. 5, Bandung',
+        'Golongan Darah': 'A', 'Status Keluarga': 'Anak Kandung', Jenjang: 'SD', Kelas: 'SD-2',
+        'Tanggal Masuk': '2024-07-15', 'Nama Ayah': 'Hendra Kusuma', 'Pekerjaan Ayah': 'Karyawan Swasta',
+        'Nama Ibu / Wali': 'Ibu Rina', 'Pekerjaan Ibu': 'Guru', 'No. WA': '6281299990002',
+        'Alamat Wali': 'Sama dengan alamat siswa', 'No. Akta Kelahiran': 'AK-2018-9002', 'No. KK': '32040920260002',
+        'Asal Sekolah': 'TK Mandiri', 'Catatan Alergi': 'Tidak ada',
+        'Status Catering': 'TIDAK', 'Hari Catering': '', Kode_Diskon: 'DOMISILI', Status: 'Aktif'
+      }
     ];
     Utils.exportToExcel(sample, 'template-import-siswa-siakad.xlsx', 'Template_Siswa');
   }
@@ -444,10 +465,15 @@ window.Modals = (function () {
           const nama = String(r['Nama Lengkap'] || r.nama_lengkap || r.Nama || '').trim();
           const jenjang = String(r.Jenjang || r.jenjang || '').trim().toUpperCase();
           const kelas = String(r.Kelas || r.kelas || '').trim();
-          const ortu = String(r['Nama Ortu'] || r.nama_ibu_wali || '').trim();
+          const ortu = String(r['Nama Ibu / Wali'] || r['Nama Ortu'] || r.nama_ibu_wali || '').trim();
           const wa = String(r['No. WA'] || r.no_wa || '').trim();
-          const cat = jenjang === 'SD' ? 'TIDAK' : (String(r['Status Catering'] || r.catering_tipe || 'WAJIB').trim().toUpperCase());
+          const catRaw = jenjang === 'SD' ? 'TIDAK' : (String(r['Status Catering'] || r.catering_tipe || 'WAJIB').trim().toUpperCase());
+          const cat = ['WAJIB', 'PILIHAN', 'TIDAK'].includes(catRaw) ? catRaw : (jenjang === 'SD' ? 'TIDAK' : 'WAJIB');
+          const catHari = jenjang === 'SD' ? '' : (cat === 'WAJIB' ? 'Kam' : String(r['Hari Catering'] || r.catering_hari || 'Kam').trim());
           const diskon = String(r.Kode_Diskon || r.kode_diskon || '').trim();
+          const dob = String(r['Tanggal Lahir'] || r.tanggal_lahir || '').trim();
+          const ttlRaw = String(r['Tempat Tanggal Lahir'] || r.ttl || '').trim();
+          const jkRaw = String(r.Gender || r.jenis_kelamin || 'L').trim().toUpperCase();
 
           let flag = 'VALID', reason = 'Siap impor';
           if (!nisn || !nama || !wa || !['TK', 'SD'].includes(jenjang)) {
@@ -462,10 +488,30 @@ window.Modals = (function () {
 
           const mapped = {
             nisn, nis: String(r.NIS || r.nis || ''), nama_lengkap: nama,
-            tanggal_lahir: String(r['Tanggal Lahir'] || r.tanggal_lahir || '').trim(),
+            nama_panggilan: String(r['Nama Panggilan'] || r.nama_panggilan || nama.split(' ')[0] || '').trim(),
+            jenis_kelamin: jkRaw.startsWith('P') ? 'P' : 'L',
+            tanggal_lahir: dob,
+            ttl: ttlRaw || (dob ? `Indonesia, ${window.Utils.formatDate(dob)}` : ''),
+            agama: String(r.Agama || r.agama || 'Islam').trim(),
+            anak_ke: String(r['Anak Ke'] || r.anak_ke || '').trim(),
+            alamat: String(r.Alamat || r.alamat || '').trim(),
+            golongan_darah: String(r['Golongan Darah'] || r.golongan_darah || '').trim(),
+            status_keluarga: String(r['Status Keluarga'] || r.status_keluarga || 'Anak Kandung').trim(),
             jenjang, kelas: kelas || (jenjang === 'TK' ? 'TK-A (Pelangi)' : 'SD-1'),
-            nama_ibu_wali: ortu || '-', no_wa: wa, catering_tipe: cat,
-            kode_diskon: diskon, status: String(r.Status || 'Aktif'), jenis_kelamin: 'L', tahun_ajaran: App.state.data.settings.academic_year
+            tanggal_masuk: String(r['Tanggal Masuk'] || r.tanggal_masuk || '').trim(),
+            tahun_ajaran: App.state.data.settings.academic_year,
+            nama_ayah: String(r['Nama Ayah'] || r.nama_ayah || '').trim(),
+            pekerjaan_ayah: String(r['Pekerjaan Ayah'] || r.pekerjaan_ayah || '').trim(),
+            nama_ibu_wali: ortu || '-',
+            pekerjaan_ibu: String(r['Pekerjaan Ibu'] || r.pekerjaan_ibu || '').trim(),
+            no_wa: wa,
+            alamat_wali: String(r['Alamat Wali'] || r.alamat_wali || '').trim(),
+            no_akta_kelahiran: String(r['No. Akta Kelahiran'] || r.no_akta_kelahiran || '').trim(),
+            no_kk: String(r['No. KK'] || r.no_kk || '').trim(),
+            asal_sekolah: String(r['Asal Sekolah'] || r.asal_sekolah || '').trim(),
+            catatan_alergi: String(r['Catatan Alergi'] || r.catatan_alergi || '').trim(),
+            catering_tipe: cat, catering_hari: catHari,
+            kode_diskon: diskon, status: String(r.Status || 'Aktif')
           };
           if (flag !== 'ERROR') validRows.push(mapped);
           return { flag, reason, data: mapped };
@@ -524,53 +570,104 @@ window.Modals = (function () {
     } catch (err) { Utils.toast(err.message, 'error'); }
   }
 
-  // ==================== 7. ADD / EDIT STUDENT MODAL (+ AUTO ACCOUNT) ====================
+  // ==================== 7. ADD / EDIT STUDENT MODAL (LENGKAP + AUTO ACCOUNT) ====================
   function openStudentFormModal(studentId = '') {
     const classes = App.state.data.classes || [];
-    const s = studentId ? App.state.data.students.find(x => x.student_id === studentId) : { jenjang: 'TK', kelas: classes[0] ? classes[0].nama_kelas : 'TK-A (Pelangi)', catering_tipe: 'WAJIB', status: 'Aktif', jenis_kelamin: 'L', berkas_lengkap: 'Lengkap', tanggal_lahir: '2021-05-10' };
+    const s = studentId
+      ? App.state.data.students.find(x => x.student_id === studentId)
+      : {
+          jenjang: 'TK', kelas: classes[0] ? classes[0].nama_kelas : 'TK-A (Pelangi)',
+          catering_tipe: 'WAJIB', catering_hari: 'Kam', status: 'Aktif', jenis_kelamin: 'L',
+          agama: 'Islam', status_keluarga: 'Anak Kandung', berkas_lengkap: 'Lengkap',
+          tanggal_lahir: '2021-05-10', tanggal_masuk: getTodayStr(), tahun_ajaran: App.state.data.settings.academic_year
+        };
     const discounts = App.state.data.discounts || [];
     const customSlots = App.state.data.customSlots || [];
     const classNames = [...new Set([...classes.map(c => c.nama_kelas), ...(s.kelas ? [s.kelas] : [])])];
 
-    show(studentId ? 'Edit Data Siswa (Buku Induk)' : 'Tambah Siswa Baru (+ Akun Otomatis)', `
-      <form onsubmit="Modals.submitStudentForm(event, '${esc(studentId)}')" class="space-y-3.5 text-xs">
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">NISN *</label><input name="nisn" required value="${esc(s.nisn || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
-          <div><label class="font-bold text-slate-600 block mb-1">NIS</label><input name="nis" value="${esc(s.nis || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">Nama Lengkap *</label><input name="nama_lengkap" required value="${esc(s.nama_lengkap || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold" /></div>
-          <div><label class="font-bold text-slate-600 block mb-1">Tanggal Lahir *</label><input name="tanggal_lahir" type="date" required value="${esc(s.tanggal_lahir || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold" /></div>
-        </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">Jenjang</label><select name="jenjang" onchange="document.getElementById('cat-field').style.display=this.value==='TK'?'block':'none'" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"><option value="TK" ${s.jenjang === 'TK' ? 'selected' : ''}>TK</option><option value="SD" ${s.jenjang === 'SD' ? 'selected' : ''}>SD</option></select></div>
-          <div><label class="font-bold text-slate-600 block mb-1">Kelas</label><select name="kelas" required class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold">${classNames.map(c => `<option value="${esc(c)}" ${s.kelas === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-          <div><label class="font-bold text-slate-600 block mb-1">Gender</label><select name="jenis_kelamin" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="L" ${s.jenis_kelamin === 'L' ? 'selected' : ''}>Laki-laki</option><option value="P" ${s.jenis_kelamin === 'P' ? 'selected' : ''}>Perempuan</option></select></div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">Nama Orang Tua / Wali *</label><input name="nama_ibu_wali" required value="${esc(s.nama_ibu_wali || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
-          <div><label class="font-bold text-slate-600 block mb-1">No. WhatsApp *</label><input name="no_wa" required value="${esc(s.no_wa || '')}" placeholder="62812..." class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
-        </div>
-        <div id="cat-field" style="display:${s.jenjang === 'TK' ? 'block' : 'none'}" class="p-3 rounded-xl bg-teal-50 border border-teal-200">
-          <div class="grid grid-cols-2 gap-3">
-            <div><label class="font-bold text-teal-900 block mb-1">Kepesertaan Catering TK</label><select name="catering_tipe" class="w-full px-2.5 py-2 rounded-lg border border-teal-300 bg-white"><option value="WAJIB" ${s.catering_tipe === 'WAJIB' ? 'selected' : ''}>Wajib (Sen–Jum)</option><option value="PILIHAN" ${s.catering_tipe === 'PILIHAN' ? 'selected' : ''}>Pilihan (Hari Tertentu)</option></select></div>
-            <div><label class="font-bold text-teal-900 block mb-1">Hari (jika Pilihan)</label><input name="catering_hari" value="${esc(s.catering_hari || '')}" placeholder="Sen,Rab,Jum" class="w-full px-2.5 py-2 rounded-lg border border-teal-300 bg-white" /></div>
+    show(studentId ? 'Edit Data Siswa (Buku Induk Lengkap)' : 'Tambah Siswa Baru (+ Akun Otomatis)', `
+      <form onsubmit="Modals.submitStudentForm(event, '${esc(studentId)}')" class="space-y-4 text-xs">
+        <!-- Bagian 1: Data Pribadi -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <p class="font-extrabold text-brand-900 uppercase tracking-wide text-[11px]">1. Data Pribadi Siswa</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">NISN *</label><input name="nisn" required value="${esc(s.nisn || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">NIS</label><input name="nis" value="${esc(s.nis || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Gender</label><select name="jenis_kelamin" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="L" ${s.jenis_kelamin === 'L' ? 'selected' : ''}>Laki-laki</option><option value="P" ${s.jenis_kelamin === 'P' ? 'selected' : ''}>Perempuan</option></select></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Nama Lengkap *</label><input name="nama_lengkap" required value="${esc(s.nama_lengkap || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Nama Panggilan</label><input name="nama_panggilan" value="${esc(s.nama_panggilan || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Tanggal Lahir *</label><input name="tanggal_lahir" type="date" required value="${esc(s.tanggal_lahir || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Tempat, Tanggal Lahir</label><input name="ttl" value="${esc(s.ttl || '')}" placeholder="Contoh: Bandung, 14 Maret 2021" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Agama</label><input name="agama" value="${esc(s.agama || 'Islam')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Anak Ke-</label><input name="anak_ke" value="${esc(s.anak_ke || '')}" placeholder="2 dari 3" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Gol. Darah</label><select name="golongan_darah" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="">-</option>${['A', 'B', 'AB', 'O'].map(g => `<option value="${g}" ${s.golongan_darah === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Status Keluarga</label><input name="status_keluarga" value="${esc(s.status_keluarga || 'Anak Kandung')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+          </div>
+          <div><label class="font-bold text-slate-600 block mb-1">Alamat Rumah Siswa</label><input name="alamat" value="${esc(s.alamat || '')}" placeholder="Jl. ..., RT/RW, Kel., Kec., Kota" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Jenjang</label><select name="jenjang" onchange="document.getElementById('cat-field').style.display=this.value==='TK'?'block':'none'" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"><option value="TK" ${s.jenjang === 'TK' ? 'selected' : ''}>TK</option><option value="SD" ${s.jenjang === 'SD' ? 'selected' : ''}>SD</option></select></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Kelas</label><select name="kelas" required class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold">${classNames.map(c => `<option value="${esc(c)}" ${s.kelas === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Status Siswa</label><select name="status" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="Aktif" ${s.status === 'Aktif' ? 'selected' : ''}>Aktif</option><option value="Mutasi" ${s.status === 'Mutasi' ? 'selected' : ''}>Mutasi</option><option value="Lulus" ${s.status === 'Lulus' ? 'selected' : ''}>Lulus</option></select></div>
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+
+        <!-- Bagian 2: Data Orang Tua / Wali (termasuk Pekerjaan Ibu) -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <p class="font-extrabold text-brand-900 uppercase tracking-wide text-[11px]">2. Data Orang Tua / Wali</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Nama Ayah</label><input name="nama_ayah" value="${esc(s.nama_ayah || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Pekerjaan Ayah</label><input name="pekerjaan_ayah" value="${esc(s.pekerjaan_ayah || '')}" placeholder="Karyawan / Wiraswasta / PNS" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Nama Ibu / Wali *</label><input name="nama_ibu_wali" required value="${esc(s.nama_ibu_wali || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Pekerjaan Ibu</label><input name="pekerjaan_ibu" value="${esc(s.pekerjaan_ibu || '')}" placeholder="Ibu Rumah Tangga / Guru / ..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">No. WhatsApp Wali *</label><input name="no_wa" required value="${esc(s.no_wa || '')}" placeholder="62812..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Alamat Wali</label><input name="alamat_wali" value="${esc(s.alamat_wali || '')}" placeholder="Sama dengan alamat siswa" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+          </div>
+        </div>
+
+        <!-- Bagian 3: Administrasi, Riwayat & Kesehatan -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <p class="font-extrabold text-brand-900 uppercase tracking-wide text-[11px]">3. Administrasi & Kesehatan (Buku Induk)</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Tanggal Masuk</label><input name="tanggal_masuk" type="date" value="${esc(s.tanggal_masuk || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">No. Akta Kelahiran</label><input name="no_akta_kelahiran" value="${esc(s.no_akta_kelahiran || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">No. Kartu Keluarga (KK)</label><input name="no_kk" value="${esc(s.no_kk || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="font-bold text-slate-600 block mb-1">Asal Sekolah</label><input name="asal_sekolah" value="${esc(s.asal_sekolah || '')}" placeholder="- / TK ..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Catatan Khusus / Alergi</label><input name="catatan_alergi" value="${esc(s.catatan_alergi || '')}" placeholder="Tidak ada alergi" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Kelengkapan Berkas</label><select name="berkas_lengkap" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="Lengkap" ${s.berkas_lengkap !== 'Perlu Revisi' ? 'selected' : ''}>Lengkap</option><option value="Perlu Revisi" ${s.berkas_lengkap === 'Perlu Revisi' ? 'selected' : ''}>Perlu Revisi</option></select></div>
+          </div>
+        </div>
+
+        <div id="cat-field" style="display:${s.jenjang === 'TK' ? 'block' : 'none'}" class="p-3 rounded-xl bg-teal-50 border border-teal-200">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="font-bold text-teal-900 block mb-1">Kepesertaan Catering TK</label><select name="catering_tipe" class="w-full px-2.5 py-2 rounded-lg border border-teal-300 bg-white"><option value="WAJIB" ${s.catering_tipe === 'WAJIB' ? 'selected' : ''}>Wajib (Kamis saja)</option><option value="PILIHAN" ${s.catering_tipe === 'PILIHAN' ? 'selected' : ''}>Pilihan (Hari Tertentu)</option><option value="TIDAK" ${s.catering_tipe === 'TIDAK' ? 'selected' : ''}>Tidak Ikut Catering</option></select></div>
+            <div><label class="font-bold text-teal-900 block mb-1">Hari (jika Pilihan)</label><input name="catering_hari" value="${esc(s.catering_hari || '')}" placeholder="Sen,Rab,Kam" class="w-full px-2.5 py-2 rounded-lg border border-teal-300 bg-white" /></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label class="font-bold text-slate-600 block mb-1">Kategori Diskon</label><select name="kode_diskon" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="">Tidak ada (Tarif Standar)</option>${discounts.map(d => `<option value="${esc(d.kode_diskon)}" ${s.kode_diskon === d.kode_diskon ? 'selected' : ''}>${esc(d.nama_kategori)}</option>`).join('')}</select></div>
           <div><label class="font-bold text-slate-600 block mb-1">Override Custom Slot</label><select name="custom_slot" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="">Tidak ada</option>${customSlots.map(c => `<option value="${esc(c.slot)}" ${s.custom_slot === c.slot ? 'selected' : ''}>${esc(c.slot)} (${esc(c.label)})</option>`).join('')}</select></div>
         </div>
+
         ${!studentId ? `
         <label class="flex items-start gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200 cursor-pointer">
           <input type="checkbox" name="auto_create_account" checked class="w-4 h-4 accent-brand-800 mt-0.5" />
           <span class="text-blue-900 leading-snug"><b>Otomatis buatkan akun login siswa</b> dari Nama & Tanggal Lahir (password awal: <code>DDMMYYYY</code>).</span>
         </label>` : ''}
+
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="Modals.close()" class="px-4 py-2 rounded-xl border font-semibold">Batal</button>
           <button type="submit" class="px-5 py-2 rounded-xl bg-brand-800 text-white font-bold">Simpan Data Siswa</button>
         </div>
-      </form>`, 'max-w-xl');
+      </form>`, 'max-w-3xl');
   }
 
   async function submitStudentForm(e, studentId) {
@@ -578,9 +675,19 @@ window.Modals = (function () {
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
     if (studentId) payload.student_id = studentId;
-    if (payload.jenjang === 'SD') payload.catering_tipe = 'TIDAK';
+    if (payload.jenjang === 'SD') {
+      payload.catering_tipe = 'TIDAK';
+      payload.catering_hari = '';
+    } else if (payload.catering_tipe === 'WAJIB') {
+      payload.catering_hari = 'Kam';
+    } else if (payload.catering_tipe === 'TIDAK') {
+      payload.catering_hari = '';
+    }
     if (payload.tanggal_lahir && !payload.ttl) {
       payload.ttl = `Indonesia, ${window.Utils.formatDate(payload.tanggal_lahir)}`;
+    }
+    if (!payload.nama_panggilan && payload.nama_lengkap) {
+      payload.nama_panggilan = payload.nama_lengkap.split(' ')[0];
     }
     payload.auto_create_account = fd.get('auto_create_account') === 'on';
     try {
