@@ -105,11 +105,12 @@ window.API = (function () {
       if (raw) {
         const parsed = JSON.parse(raw);
         let dirty = false;
-        if (!parsed.classes || !parsed.users || !parsed.settings.holidays || !parsed.settings.help_config) {
+        if (!parsed.classes || !parsed.users || !parsed.settings.holidays || !parsed.settings.help_config || !parsed.settings.catering_monthly_quota) {
           const fresh = window.MockSeed.generate();
           if (!parsed.classes) { parsed.classes = fresh.classes; dirty = true; }
           if (!parsed.users) { parsed.users = fresh.users; dirty = true; }
           if (!parsed.settings.holidays) { parsed.settings.holidays = fresh.settings.holidays; dirty = true; }
+          if (!parsed.settings.catering_monthly_quota) { parsed.settings.catering_monthly_quota = fresh.settings.catering_monthly_quota; dirty = true; }
           if (!parsed.settings.help_config) { parsed.settings.help_config = fresh.settings.help_config; dirty = true; }
           if (!parsed.settings.operating_hours) { parsed.settings.operating_hours = fresh.settings.operating_hours; dirty = true; }
           if (dirty) saveDemoDb(parsed);
@@ -375,6 +376,19 @@ window.API = (function () {
     return { ok: true, kelas: rec };
   }
 
+  async function deleteStudent(studentId, session, deleteAccount = true) {
+    if (CFG.isLiveMode()) return await callGas('deleteStudent', { student_id: studentId, delete_account: deleteAccount }, session.token);
+    const db = loadDemoDb();
+    const st = db.students.find(s => s.student_id === studentId);
+    db.students = (db.students || []).filter(s => s.student_id !== studentId);
+    if (deleteAccount) {
+      db.users = (db.users || []).filter(u => u.student_id !== studentId);
+    }
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'DELETE_STUDENT', target: studentId, detail: `Hapus siswa ${st ? st.nama_lengkap : studentId}` });
+    saveDemoDb(db);
+    return { ok: true };
+  }
+
   async function deleteClass(classId, session) {
     if (CFG.isLiveMode()) return await callGas('deleteClass', { class_id: classId }, session.token);
     const db = loadDemoDb();
@@ -415,7 +429,9 @@ window.API = (function () {
         const st = db.students.find(s => s.student_id === r.student_id);
         if (!st || st.jenjang !== 'TK') return;
         const tipe = String(st.catering_tipe || 'WAJIB').toUpperCase();
-        const eligible = (tipe === 'WAJIB' && dayShort === 'Kam') || (tipe === 'PILIHAN' && String(st.catering_hari || '').split(',').map(x => x.trim()).includes(dayShort));
+        const eligible = (tipe === 'WAJIB' && dayShort === 'Kam')
+          || (tipe === 'FULL' && ['Sen', 'Sel', 'Rab', 'Kam', 'Jum'].includes(dayShort))
+          || ((tipe === 'PILIHAN' || tipe === 'CUSTOM') && String(st.catering_hari || '').split(',').map(x => x.trim()).includes(dayShort));
         if (!eligible) return;
 
         const refKey = `${r.student_id}|${tanggal}|CATERING`;
@@ -498,7 +514,7 @@ window.API = (function () {
     const rec = {
       tx_id: 'PAY-' + Date.now(),
       no_kwitansi: '',
-      tanggal_upload: window.Utils.getTodayStr(),
+      tanggal_upload: payload.tanggal_upload || payload.tanggal_bayar || window.Utils.getTodayStr(),
       tanggal_verifikasi: '',
       student_id: payload.student_id,
       jenis: payload.jenis,
@@ -522,6 +538,55 @@ window.API = (function () {
     db.payments.unshift(rec);
     saveDemoDb(db);
     return { ok: true, payment: rec };
+  }
+
+  async function recordAdminPayment(payload, session) {
+    if (CFG.isLiveMode()) return await callGas('recordAdminPayment', payload, session.token);
+    const db = loadDemoDb();
+    const student = db.students.find(s => s.student_id === payload.student_id);
+    if (!student) throw new Error('Siswa tidak ditemukan.');
+    const jenis = payload.jenis || 'SPP';
+    const nominal = Number(payload.nominal_bayar || 0);
+    if (nominal <= 0) throw new Error('Nominal pembayaran harus lebih dari Rp 0.');
+    const tgl = payload.tanggal_bayar || window.Utils.getTodayStr();
+    const eff = computeStudentTariff(student, db.tarifs, db.discounts, db.customSlots);
+    const tInfo = eff[jenis] || eff.SPP;
+    const prefix = jenis === 'DSP' ? 'KW-DSP' : (jenis === 'DAFTAR_ULANG' ? 'DU' : 'KW');
+    const noKw = nextDemoReceipt(db, prefix);
+    const priorPaid = db.payments
+      .filter(p => p.student_id === payload.student_id && p.jenis === jenis && ['Lunas', 'Lunas DSP', 'Cicilan Lunas', 'Terverifikasi', 'Sebagian'].includes(p.status))
+      .reduce((s, p) => s + Number(p.nominal_bayar || 0), 0);
+    const sisa = jenis === 'SPP' ? 0 : Math.max(0, tInfo.tagihan_efektif - priorPaid - nominal);
+    const status = jenis === 'SPP' ? 'Lunas' : (jenis === 'DSP' ? (sisa <= 0 ? 'Lunas DSP' : 'Cicilan Lunas') : (sisa <= 0 ? 'Terverifikasi' : 'Sebagian'));
+
+    const rec = {
+      tx_id: 'PAY-' + Date.now(),
+      no_kwitansi: noKw,
+      tanggal_upload: tgl,
+      tanggal_verifikasi: tgl,
+      student_id: payload.student_id,
+      jenis,
+      periode: payload.periode || 'TA 2026/2027',
+      cicilan_ke: payload.cicilan_ke || '',
+      tahap: payload.tahap || '',
+      tahun_ajaran: db.settings.academic_year || '2026/2027',
+      kelas_tujuan: payload.kelas_tujuan || student.kelas,
+      kelengkapan_berkas: payload.kelengkapan_berkas || 'Lengkap',
+      metode_bank: payload.metode_bank || 'Tunai di TU',
+      tarif_dasar: tInfo.tarif_dasar,
+      potongan_diskon: tInfo.potongan_diskon,
+      tagihan_efektif: tInfo.tagihan_efektif,
+      nominal_bayar: nominal,
+      sisa_tagihan: sisa,
+      bukti_url: payload.bukti_url || '',
+      status,
+      catatan: payload.catatan || 'Input langsung oleh Admin / TU',
+      verified_by: session.user.nama
+    };
+    db.payments.unshift(rec);
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'ADMIN_INPUT_PAYMENT', target: rec.tx_id, detail: `${jenis} ${student.nama_lengkap} ${window.Utils.formatRp(nominal)} (${tgl})` });
+    saveDemoDb(db);
+    return { ok: true, payment: rec, no_kwitansi: noKw, status, sisa_tagihan: sisa };
   }
 
   async function verifyPayment(payload, session) {
@@ -568,8 +633,9 @@ window.API = (function () {
     if (!st) throw new Error('Siswa tidak ditemukan.');
     if (st.jenjang !== 'TK') throw new Error('Catering hanya untuk jenjang TK.');
     let tipe = String(payload.catering_tipe || 'WAJIB').toUpperCase();
-    if (!['WAJIB', 'PILIHAN', 'TIDAK'].includes(tipe)) tipe = 'WAJIB';
-    const hari = tipe === 'WAJIB' ? 'Kam' : (tipe === 'PILIHAN' ? String(payload.catering_hari || 'Kam') : '');
+    if (!['WAJIB', 'FULL', 'PILIHAN', 'CUSTOM', 'TIDAK'].includes(tipe)) tipe = 'WAJIB';
+    if (tipe === 'CUSTOM') tipe = 'PILIHAN';
+    const hari = tipe === 'WAJIB' ? 'Kam' : (tipe === 'FULL' ? 'Sen,Sel,Rab,Kam,Jum' : (tipe === 'PILIHAN' ? String(payload.catering_hari || 'Kam') : ''));
     st.catering_tipe = tipe;
     st.catering_hari = hari;
     db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'SAVE_CATERING_PREF', target: sid, detail: `${tipe} (${hari || '-'})` });
@@ -583,7 +649,7 @@ window.API = (function () {
     const rec = {
       tx_id: 'TOP-' + Date.now(),
       no_kwitansi: '',
-      tanggal: window.Utils.getTodayStr(),
+      tanggal: payload.tanggal || payload.tanggal_bayar || window.Utils.getTodayStr(),
       student_id: payload.student_id,
       tipe: 'TOPUP',
       nominal: Number(payload.nominal || 0),
@@ -630,7 +696,7 @@ window.API = (function () {
     const rec = {
       tx_id: 'CADJ-' + Date.now(),
       no_kwitansi: amt > 0 ? nextDemoReceipt(db, 'KW-CAT') : '',
-      tanggal: window.Utils.getTodayStr(),
+      tanggal: payload.tanggal || payload.tanggal_bayar || window.Utils.getTodayStr(),
       student_id: payload.student_id,
       tipe: amt > 0 ? 'TOPUP' : 'KOREKSI',
       nominal: amt,
@@ -726,6 +792,7 @@ window.API = (function () {
     login,
     bootstrap,
     saveStudent,
+    deleteStudent,
     importStudentsBatch,
     saveUser,
     deleteUser,
@@ -734,6 +801,7 @@ window.API = (function () {
     saveAttendanceBatch,
     submitIzin,
     submitPayment,
+    recordAdminPayment,
     verifyPayment,
     saveCateringPreference,
     submitCateringTopup,
