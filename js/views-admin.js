@@ -366,30 +366,66 @@ window.AdminViews = (function () {
           <div class="table-wrap">
             <table class="data-table">
               <thead>
-                <tr><th>NISN / NIS</th><th>Nama Siswa</th><th>Jenjang / Kelas</th><th>Orang Tua / Wali</th><th>WhatsApp</th><th>Catering</th><th>Tarif / Diskon</th><th>Aksi</th></tr>
+                <tr>
+                  <th>NISN / NIS</th>
+                  <th>Nama Siswa</th>
+                  <th>Jenjang / Kelas</th>
+                  <th>Orang Tua / Wali</th>
+                  <th>WhatsApp</th>
+                  <th>Dokumen (Foto/KK/Akta)</th>
+                  <th>Tarif / Diskon</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
               </thead>
               <tbody>
-                ${slice.map(s => `
+                ${slice.map(s => {
+                  const hasFoto = Boolean(s.foto_url);
+                  const hasKk = Boolean(s.dok_kk_url);
+                  const hasAkta = Boolean(s.dok_akta_url);
+                  const docBadge = (ok, label, url) => ok
+                    ? `<button onclick="Modals.openImageModal('${esc(url)}','${label} — ${esc(s.nama_lengkap)}')" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold hover:bg-emerald-100">${label} ✓</button>`
+                    : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px] font-semibold">${label}</span>`;
+                  return `
                   <tr>
-                    <td class="font-mono text-[11px]"><div class="font-bold text-slate-800">${esc(s.nisn)}</div><div class="text-slate-400">${esc(s.nis)}</div></td>
+                    <td class="font-mono text-[11px]"><div class="font-bold text-slate-800">${esc(s.nisn)}</div><div class="text-slate-400">${esc(s.nis || '-')}</div></td>
                     <td>
                       <div class="flex items-center gap-2.5">
                         ${avatar(s.nama_lengkap, s.foto_url, 'sm', s.jenjang === 'TK' ? 'teal' : 'indigo')}
                         <div>
-                          <p class="font-bold text-slate-800 text-xs">${esc(s.nama_lengkap)}</p>
-                          <p class="text-[11px] text-slate-500">${s.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'} • ${esc(s.berkas_lengkap || 'Lengkap')}</p>
+                          <p class="font-bold text-slate-800 text-xs">${esc(s.nama_lengkap)}${s.nama_panggilan ? ` <span class="text-slate-400 font-normal">(${esc(s.nama_panggilan)})</span>` : ''}</p>
+                          <p class="text-[11px] text-slate-500">${s.jenis_kelamin === 'L' ? 'L' : 'P'} • ${esc(s.tanggal_lahir ? formatDate(s.tanggal_lahir, 'short') : (s.ttl || '-'))}</p>
                         </div>
                       </div>
                     </td>
                     <td><div class="flex items-center gap-1.5">${jenjangBadge(s.jenjang)} <span class="text-xs font-medium">${esc(s.kelas)}</span></div></td>
-                    <td class="text-xs">${esc(s.nama_ibu_wali)}</td>
+                    <td class="text-xs">
+                      <p class="font-semibold text-slate-800">${esc(s.nama_ibu_wali || '-')}</p>
+                      <p class="text-[10px] text-slate-500">${esc(s.pekerjaan_ibu || '-')} • Ayah: ${esc(s.nama_ayah || '-')}</p>
+                    </td>
                     <td class="text-xs font-mono"><a href="${waLink(s.no_wa, `Assalamu'alaikum ${s.nama_ibu_wali}, info dari Tata Usaha ${state.data.settings.school_name}.`)}" target="_blank" class="text-emerald-700 hover:underline">${esc(s.no_wa)}</a></td>
-                    <td class="text-xs">${s.jenjang === 'TK' ? `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-teal-50 text-teal-700">${esc(s.catering_tipe)}</span>` : '<span class="text-slate-300">—</span>'}</td>
+                    <td>
+                      <div class="flex flex-wrap gap-1">
+                        ${docBadge(hasFoto, 'Foto', s.foto_url)}
+                        ${docBadge(hasKk, 'KK', s.dok_kk_url)}
+                        ${docBadge(hasAkta, 'Akta', s.dok_akta_url)}
+                      </div>
+                    </td>
                     <td class="text-[11px]">${s.custom_slot ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">${esc(s.custom_slot)}</span>` : (s.kode_diskon ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold">${esc(s.kode_diskon)}</span>` : '<span class="text-slate-400">Standar</span>')}</td>
                     <td>
-                      <button onclick="Modals.openStudentFormModal('${esc(s.student_id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-800 text-xs font-semibold transition">Edit</button>
+                      <div class="flex flex-col gap-1 items-start">
+                        ${statusBadge(s.status || 'Aktif')}
+                        <span class="text-[10px] ${s.berkas_lengkap === 'Perlu Revisi' ? 'text-amber-700 font-bold' : 'text-slate-400'}">${esc(s.berkas_lengkap || 'Lengkap')}</span>
+                      </div>
                     </td>
-                  </tr>`).join('')}
+                    <td>
+                      <div class="flex items-center gap-1.5">
+                        <button onclick="Modals.openStudentFormModal('${esc(s.student_id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-800 text-xs font-semibold transition">Edit</button>
+                        ${isAdmin ? `<button onclick="AdminViews.deleteStudent('${esc(s.student_id)}','${esc(s.nama_lengkap)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold transition">Hapus</button>` : ''}
+                      </div>
+                    </td>
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -564,14 +600,19 @@ window.AdminViews = (function () {
             <h2 class="text-lg font-extrabold text-slate-900">Verifikasi Pembayaran — ${label}</h2>
             <p class="text-xs text-slate-500">Periksa bukti transfer, potongan diskon/custom slot, dan terbitkan kwitansi resmi otomatis.</p>
           </div>
-          <div class="flex gap-1.5 bg-slate-200/70 p-1 rounded-xl flex-wrap">
-            ${[
-              ['admin-verifikasi-spp', 'SPP', 'SPP Bulanan'],
-              ['admin-verifikasi-dsp', 'DSP', 'DSP / Gedung'],
-              ['admin-verifikasi-du', 'DAFTAR_ULANG', 'Daftar Ulang']
-            ].map(([route, ct, lbl]) => `
-              <button onclick="App.navigate('${route}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${ct === componentType ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${lbl}</button>
-            `).join('')}
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="Modals.openAdminPaymentModal('${componentType}')" class="px-3.5 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 transition flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i> Input Pembayaran (${componentType === 'DAFTAR_ULANG' ? 'Daftar Ulang' : componentType})
+            </button>
+            <div class="flex gap-1.5 bg-slate-200/70 p-1 rounded-xl flex-wrap">
+              ${[
+                ['admin-verifikasi-spp', 'SPP', 'SPP Bulanan'],
+                ['admin-verifikasi-dsp', 'DSP', 'DSP / Gedung'],
+                ['admin-verifikasi-du', 'DAFTAR_ULANG', 'Daftar Ulang']
+              ].map(([route, ct, lbl]) => `
+                <button onclick="App.navigate('${route}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${ct === componentType ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${lbl}</button>
+              `).join('')}
+            </div>
           </div>
         </div>
 
@@ -666,6 +707,14 @@ window.AdminViews = (function () {
               <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">KHUSUS TK</span>
             </div>
             <p class="text-xs text-slate-500">Rekonsiliasi saldo kas real, verifikasi top-up, pengingat defisit WA & poster menu bulanan.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="App.setUi('setTab','libur', true); App.navigate('admin-pengaturan')" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition flex items-center gap-1.5">
+              <i data-lucide="calendar-cog" class="w-4 h-4"></i> Atur Jumlah Catering Bulanan
+            </button>
+            <button onclick="Modals.openAdminPaymentModal('CATERING_TK')" class="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 transition flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i> Input Pembayaran Catering
+            </button>
           </div>
         </div>
 
@@ -1160,12 +1209,49 @@ window.AdminViews = (function () {
                     <thead><tr><th>Tanggal</th><th>Keterangan</th><th>Berlaku Untuk</th><th>Aksi</th></tr></thead>
                     <tbody>
                       ${(s.holidays || []).slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal)).map(h => `
-                        <tr>
-                          <td class="text-xs font-bold whitespace-nowrap">${esc(formatDate(h.tanggal))}</td>
-                          <td class="text-xs font-medium text-slate-800">${esc(h.keterangan)}</td>
-                          <td><span class="px-2 py-0.5 rounded text-[11px] font-bold bg-violet-50 text-violet-700">${esc(h.jenjang || 'SEMUA')}</span></td>
+                        <tr class="bg-red-50/40">
+                          <td class="text-xs font-bold text-red-900 whitespace-nowrap">${esc(formatDate(h.tanggal))}</td>
+                          <td class="text-xs font-medium text-red-800">${esc(h.keterangan)}</td>
+                          <td><span class="px-2 py-0.5 rounded text-[11px] font-bold bg-red-100 text-red-700">${esc(h.jenjang || 'SEMUA')}</span></td>
                           <td><button onclick="AdminViews.deleteHoliday('${esc(h.id)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button></td>
                         </tr>`).join('') || `<tr><td colspan="4">${emptyState('Belum ada tanggal libur diatur', 'Tambahkan tanggal libur di formulir atas.', 'calendar-off')}</td></tr>`}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Pengaturan Jumlah Total Catering TK Selama Satu Bulan -->
+              <div class="card p-5 space-y-4">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Jumlah Total Catering TK per Bulan</h3>
+                  <p class="text-xs text-slate-500">Atur target total hari Catering TK aktif dalam satu bulan (sama seperti pengaturan tanggal libur). Nilai ini tampil di menu Catering TK orang tua sebagai acuan estimasi biaya bulanan.</p>
+                </div>
+                <form onsubmit="AdminViews.saveCateringQuota(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end p-4 rounded-xl bg-teal-50/60 border border-teal-200">
+                  <div>
+                    <label class="text-[11px] font-bold text-teal-900 block mb-1">Bulan *</label>
+                    <input name="month" type="month" required value="${getTodayStr().slice(0, 7)}" class="w-full px-3 py-2 rounded-xl border border-teal-200 text-xs bg-white font-semibold" />
+                  </div>
+                  <div>
+                    <label class="text-[11px] font-bold text-teal-900 block mb-1">Total Hari Catering / Bulan *</label>
+                    <input name="days" type="number" min="0" max="31" required value="${Number(((s.catering_monthly_quota || {})[getTodayStr().slice(0, 7)]) || 20)}" class="w-full px-3 py-2 rounded-xl border border-teal-200 text-xs bg-white font-bold" />
+                  </div>
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700">Simpan Total Catering</button>
+                </form>
+
+                <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
+                  <table class="data-table">
+                    <thead><tr><th>Bulan</th><th>Total Hari Catering</th><th>Estimasi Biaya Full</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                      ${Object.keys(s.catering_monthly_quota || {}).sort().reverse().map(mk => {
+                        const cnt = Number(s.catering_monthly_quota[mk] || 0);
+                        const rate = Number(s.catering_rate || 10000);
+                        return `<tr>
+                          <td class="text-xs font-bold text-slate-800">${esc(mk)}</td>
+                          <td class="text-xs font-bold text-teal-700">${cnt} Hari</td>
+                          <td class="text-xs font-semibold text-slate-600">${formatRp(cnt * rate)} / siswa (Full)</td>
+                          <td><button onclick="AdminViews.deleteCateringQuota('${esc(mk)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button></td>
+                        </tr>`;
+                      }).join('') || `<tr><td colspan="4">${emptyState('Belum ada kuota catering bulanan diatur', 'Gunakan formulir di atas untuk mengatur jumlah hari catering per bulan.', 'utensils')}</td></tr>`}
                     </tbody>
                   </table>
                 </div>
@@ -1416,6 +1502,40 @@ window.AdminViews = (function () {
     Utils.toast('Data demo berhasil direset ke kondisi awal (148 siswa).', 'success');
   }
 
+  async function deleteStudent(studentId, nama) {
+    if (!confirm(`Yakin ingin menghapus data siswa "${nama}" dari Buku Induk? Akun login siswa terkait juga akan ikut dihapus.`)) return;
+    try {
+      await API.deleteStudent(studentId, App.state.session, true);
+      await App.sync(true);
+      Utils.toast(`Data siswa "${nama}" berhasil dihapus.`, 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function saveCateringQuota(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const month = String(fd.get('month') || '').trim();
+    const days = Number(fd.get('days') || 0);
+    if (!month) return;
+    const cur = { ...(App.state.data.settings.catering_monthly_quota || {}) };
+    cur[month] = days;
+    try {
+      await API.saveSettings({ catering_monthly_quota: cur }, App.state.session);
+      await App.sync(true);
+      Utils.toast(`Total Catering bulan ${month} disimpan (${days} hari).`, 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function deleteCateringQuota(month) {
+    const cur = { ...(App.state.data.settings.catering_monthly_quota || {}) };
+    delete cur[month];
+    try {
+      await API.saveSettings({ catering_monthly_quota: cur }, App.state.session);
+      await App.sync(true);
+      Utils.toast(`Kuota catering bulan ${month} dihapus.`, 'info');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
   async function deleteAccount(userId, username) {
     if (!confirm(`Yakin ingin menghapus akun "${username}"?`)) return;
     try {
@@ -1552,8 +1672,8 @@ window.AdminViews = (function () {
     renderBeranda, renderSiswa, renderPresensi, renderVerifikasi, renderCatering, renderLaporan, renderAkunKelas, renderPengaturan,
     markAllPresent, setAttendanceDraft, setAttendanceNote, saveAttendance, verifyTopup,
     saveGeneralSettings, saveAllTarifs, saveCustomSlot, testGasUrl, saveGasUrl, switchToDemoMode, resetDemo,
-    deleteAccount, deleteClass, generateMissingStudentAccounts,
-    addHoliday, deleteHoliday, saveHelpConfig, addFaq, deleteFaq,
+    deleteStudent, deleteAccount, deleteClass, generateMissingStudentAccounts,
+    addHoliday, deleteHoliday, saveCateringQuota, deleteCateringQuota, saveHelpConfig, addFaq, deleteFaq,
     exportSiswaExcel, exportLaporanExcel
   };
 })();
