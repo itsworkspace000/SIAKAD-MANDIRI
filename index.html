@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIAKAD MANDIRI — Sistem Informasi Sekolah TK & SD</title>
+  <meta name="description" content="Aplikasi web Buku Induk, Presensi Siswa, Pembayaran SPP/DSP/Daftar Ulang, dan Catering Khusus TK berbasis Google Apps Script & GitHub Pages." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231E3A8A'/%3E%3Cpath d='M32 12L14 20v12c0 11.4 7.7 21.8 18 25 10.3-3.2 18-13.6 18-25V20L32 12z' fill='%23fff' fill-opacity='.18'/%3E%3Cpath d='M22 25h20v4H22zm0 8h20v4H22zm0 8h13v4H22z' fill='%23fff'/%3E%3C/svg%3E" />
+
+  <!-- Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              900: '#0F3460',
+              800: '#1E3A8A',
+              600: '#2563EB',
+              500: '#1E88E5',
+              100: '#DBEAFE',
+              50: '#EBF3FF'
+            },
+            tealx: { 600: '#0D9488', 50: '#F0FDFA' },
+            amberx: { 600: '#D97706', 50: '#FFFBEB' },
+            redx: { 600: '#DC2626', 50: '#FEF2F2' },
+            indigox: { 600: '#4F46E5', 50: '#EEF2FF' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <!-- SheetJS (Client-Side Excel/CSV Parsing & Export) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900">
+  <!-- App Mount Root -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-root"></div>
+
+  <!-- Global Toast Container -->
+  <div id="toast-root" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Print Area (for Official Receipts & Reports) -->
+  <div id="print-root" class="hidden print:block"></div>
+
+  <!-- Scripts (ordered cleanly, no bundler required for GitHub Pages) -->
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/components.js"></script>
+  <script src="js/views-parent.js"></script>
+  <script src="js/views-admin.js"></script>
+  <script src="js/modals.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
