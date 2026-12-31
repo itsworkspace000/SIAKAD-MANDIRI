@@ -6,6 +6,7 @@ window.Modals = (function () {
   const { statusBadge, receiptCard, refreshIcons } = window.UI;
 
   let uploadedFileState = null;
+  let studentDocState = { foto: null, kk: null, akta: null };
   let importPreviewState = { rows: [], validRows: [], duplicateCount: 0, errorCount: 0 };
 
   function show(title, bodyHtml, widthClass = 'max-w-lg') {
@@ -106,7 +107,11 @@ window.Modals = (function () {
             </div>
           </div>`}
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Tanggal Pembayaran *</label>
+            <input name="tanggal_bayar" type="date" required value="${getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white" />
+          </div>
           <div>
             <label class="text-[11px] font-bold text-slate-600 block mb-1">Nominal Transfer (Rp)</label>
             <input name="nominal_bayar" type="number" min="10000" required value="${defaultNom}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-extrabold text-brand-900" />
@@ -144,6 +149,7 @@ window.Modals = (function () {
       }
       const cicilan = fd.get('cicilan_ke') || '';
       const tahapLabel = jenis === 'DSP' ? `Cicilan ${cicilan}` : (jenis === 'DAFTAR_ULANG' ? (cicilan === '2' ? 'Tahap 2 - Seragam & Buku' : 'Tahap 1 - Berkas & Kegiatan') : '');
+      const tglBayar = fd.get('tanggal_bayar') || getTodayStr();
       await API.submitPayment({
         student_id: studentId,
         jenis,
@@ -153,6 +159,8 @@ window.Modals = (function () {
         nominal_bayar: Number(fd.get('nominal_bayar')),
         metode_bank: fd.get('metode_bank'),
         catatan: fd.get('catatan'),
+        tanggal_upload: tglBayar,
+        tanggal_bayar: tglBayar,
         bukti_url: buktiUrl
       }, App.state.session);
       close();
@@ -169,15 +177,21 @@ window.Modals = (function () {
     const st = App.state.data.students.find(s => s.student_id === studentId);
     const banks = App.state.data.settings.bank_accounts || [];
     const nomVal = Math.max(10000, Math.round(Number(defaultNominal || 100000)));
+    const catLabel = st.catering_tipe === 'FULL'
+      ? 'Full (Sen–Jum)'
+      : (st.catering_tipe === 'PILIHAN' || st.catering_tipe === 'CUSTOM'
+        ? `Custom: ${esc(st.catering_hari)}`
+        : (st.catering_tipe === 'TIDAK' ? 'Tidak Ikut' : 'Wajib: Kamis'));
     show('Top-Up Saldo Deposit Catering TK', `
       <form onsubmit="Modals.submitCateringTopupForm(event, '${esc(studentId)}')" class="space-y-4">
         <div class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900">
-          <b>${esc(st.nama_lengkap)} (${esc(st.kelas)})</b> • Tarif Rp 10.000/hari hadir (${st.catering_tipe === 'PILIHAN' ? `Pilihan: ${esc(st.catering_hari)}` : (st.catering_tipe === 'TIDAK' ? 'Tidak Ikut' : 'Wajib: Kamis')}). Saldo positif otomatis berlanjut ke bulan berikutnya.
+          <b>${esc(st.nama_lengkap)} (${esc(st.kelas)})</b> • Tarif Rp 10.000/hari hadir (${catLabel}). Saldo positif otomatis berlanjut ke bulan berikutnya.
         </div>
         <div class="flex flex-wrap gap-2">
           ${[30000, 50000, 100000, 150000, 200000].map(amt => `<button type="button" onclick="document.getElementById('topup-nom').value=${amt}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-xs font-bold">${formatRp(amt)}</button>`).join('')}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Tanggal Pembayaran *</label><input name="tanggal_bayar" type="date" required value="${getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white" /></div>
           <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Nominal Top-Up (Rp)</label><input id="topup-nom" name="nominal" type="number" min="10000" required value="${nomVal}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-extrabold text-teal-800" /></div>
           <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Bank Tujuan</label><select name="metode_bank" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">${banks.map(b => `<option value="${esc(b.bank)}">${esc(b.bank)}</option>`).join('')}</select></div>
         </div>
@@ -195,7 +209,8 @@ window.Modals = (function () {
     try {
       let buktiUrl = '';
       if (uploadedFileState) buktiUrl = (await API.uploadFile(uploadedFileState, 'bukti', App.state.session)).fileUrl;
-      await API.submitCateringTopup({ student_id: studentId, nominal: Number(fd.get('nominal')), metode_bank: fd.get('metode_bank'), bukti_url: buktiUrl }, App.state.session);
+      const tglBayar = fd.get('tanggal_bayar') || getTodayStr();
+      await API.submitCateringTopup({ student_id: studentId, nominal: Number(fd.get('nominal')), metode_bank: fd.get('metode_bank'), tanggal: tglBayar, bukti_url: buktiUrl }, App.state.session);
       close();
       await App.sync(true);
       Utils.toast('Pengajuan top-up Catering TK dikirim! Menunggu verifikasi TU.', 'success');
@@ -207,7 +222,8 @@ window.Modals = (function () {
     show('Input Top-Up / Koreksi Saldo Catering TK', `
       <form onsubmit="Modals.submitAdminTopupForm(event, '${esc(studentId)}')" class="space-y-4">
         <div class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-900">${esc(st.nama_lengkap)} (${esc(st.kelas)})</div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Tanggal Pembayaran *</label><input name="tanggal" type="date" required value="${getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white" /></div>
           <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Nominal (+ Top-Up / - Koreksi)</label><input name="nominal" type="number" required value="150000" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold" /></div>
           <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Metode</label><select name="metode_bank" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"><option>Tunai di TU</option><option>Transfer Mandiri</option><option>Transfer BCA</option><option>Koreksi Saldo</option></select></div>
         </div>
@@ -223,11 +239,167 @@ window.Modals = (function () {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      await API.adjustCateringBalance({ student_id: studentId, nominal: Number(fd.get('nominal')), metode_bank: fd.get('metode_bank'), catatan: fd.get('catatan') }, App.state.session);
+      await API.adjustCateringBalance({
+        student_id: studentId,
+        nominal: Number(fd.get('nominal')),
+        metode_bank: fd.get('metode_bank'),
+        tanggal: fd.get('tanggal') || getTodayStr(),
+        catatan: fd.get('catatan')
+      }, App.state.session);
       close();
       await App.sync(true);
       Utils.toast('Saldo Catering TK berhasil diperbarui!', 'success');
     } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  // ==================== 2B. ADMIN MANUAL PAYMENT INPUT (SPP/DSP/DU/CATERING) ====================
+  function openAdminPaymentModal(defaultJenis = 'SPP') {
+    const jenis = ['SPP', 'DSP', 'DAFTAR_ULANG', 'CATERING_TK'].includes(defaultJenis) ? defaultJenis : 'SPP';
+    const allStudents = (App.state.data.students || []).filter(s => s.status === 'Aktif');
+    const filtered = jenis === 'CATERING_TK' ? allStudents.filter(s => s.jenjang === 'TK') : allStudents;
+    const defaultNom = jenis === 'SPP' ? 250000 : (jenis === 'DSP' ? 500000 : (jenis === 'DAFTAR_ULANG' ? 350000 : 100000));
+    const currentPeriode = SPP_MONTHS.find(m => m.key === getTodayStr().slice(0, 7)) ? getTodayStr().slice(0, 7) : (SPP_MONTHS[0] ? SPP_MONTHS[0].key : '2026-12');
+
+    show('Input Pembayaran oleh Admin (TU)', `
+      <form onsubmit="Modals.submitAdminPaymentForm(event)" class="space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Jenis Pembiayaan *</label>
+            <select id="adm-pay-jenis" name="jenis" onchange="Modals.onAdminPayJenisChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-brand-900">
+              <option value="SPP" ${jenis === 'SPP' ? 'selected' : ''}>SPP Bulanan</option>
+              <option value="DSP" ${jenis === 'DSP' ? 'selected' : ''}>DSP / Uang Gedung</option>
+              <option value="DAFTAR_ULANG" ${jenis === 'DAFTAR_ULANG' ? 'selected' : ''}>Daftar Ulang</option>
+              <option value="CATERING_TK" ${jenis === 'CATERING_TK' ? 'selected' : ''}>Catering TK (Top-Up Saldo)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Tanggal Pembayaran *</label>
+            <input name="tanggal_bayar" type="date" required value="${getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[11px] font-bold text-slate-600 block mb-1">Pilih Siswa *</label>
+          <select id="adm-pay-student" name="student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold">
+            ${filtered.map(s => `<option value="${esc(s.student_id)}">${esc(s.nama_lengkap)} — ${esc(s.kelas)} (${esc(s.jenjang)})</option>`).join('')}
+          </select>
+          <p id="adm-pay-cat-note" class="text-[11px] text-teal-700 mt-1 ${jenis === 'CATERING_TK' ? '' : 'hidden'}">Menampilkan khusus siswa jenjang TK. Nominal akan langsung ditambahkan ke saldo deposit Catering TK.</p>
+        </div>
+
+        <div id="adm-pay-spp-wrap" style="display:${jenis === 'SPP' ? 'block' : 'none'}">
+          <label class="text-[11px] font-bold text-slate-600 block mb-1">Bulan SPP</label>
+          <select name="periode" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold">
+            ${SPP_MONTHS.map(m => `<option value="${m.key}" ${m.key === currentPeriode ? 'selected' : ''}>${m.label}</option>`).join('')}
+          </select>
+        </div>
+
+        <div id="adm-pay-cicilan-wrap" style="display:${jenis === 'DSP' || jenis === 'DAFTAR_ULANG' ? 'grid' : 'none'}" class="grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Cicilan / Tahap</label>
+            <select name="cicilan_ke" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold">
+              <option value="1">Cicilan / Tahap 1</option>
+              <option value="2">Cicilan / Tahap 2</option>
+              <option value="3">Cicilan 3 (Pelunasan)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Tahun Ajaran</label>
+            <input name="periode_ta" value="TA ${esc(App.state.data.settings.academic_year)}" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Nominal Bayar (Rp) *</label>
+            <input id="adm-pay-nominal" name="nominal_bayar" type="number" min="1000" required value="${defaultNom}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-extrabold text-brand-900" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Metode Pembayaran</label>
+            <select name="metode_bank" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold">
+              <option value="Tunai di TU">Tunai di TU</option>
+              <option value="Transfer Mandiri">Transfer Mandiri</option>
+              <option value="Transfer BCA">Transfer BCA</option>
+              <option value="Transfer BNI">Transfer BNI</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[11px] font-bold text-slate-600 block mb-1">Catatan (opsional)</label>
+          <input name="catatan" value="Diinput langsung oleh Admin/TU" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="Modals.close()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-800 hover:bg-brand-900 text-white font-bold">Simpan &amp; Terbitkan Kwitansi</button>
+        </div>
+      </form>`, 'max-w-lg');
+  }
+
+  function onAdminPayJenisChange(jenis) {
+    const allStudents = (App.state.data.students || []).filter(s => s.status === 'Aktif');
+    const filtered = jenis === 'CATERING_TK' ? allStudents.filter(s => s.jenjang === 'TK') : allStudents;
+    const stuSel = document.getElementById('adm-pay-student');
+    if (stuSel) {
+      stuSel.innerHTML = filtered.map(s => `<option value="${esc(s.student_id)}">${esc(s.nama_lengkap)} — ${esc(s.kelas)} (${esc(s.jenjang)})</option>`).join('');
+    }
+    const sppW = document.getElementById('adm-pay-spp-wrap');
+    const cicW = document.getElementById('adm-pay-cicilan-wrap');
+    const catN = document.getElementById('adm-pay-cat-note');
+    const nomEl = document.getElementById('adm-pay-nominal');
+    if (sppW) sppW.style.display = jenis === 'SPP' ? 'block' : 'none';
+    if (cicW) cicW.style.display = (jenis === 'DSP' || jenis === 'DAFTAR_ULANG') ? 'grid' : 'none';
+    if (catN) catN.classList.toggle('hidden', jenis !== 'CATERING_TK');
+    if (nomEl) nomEl.value = jenis === 'SPP' ? 250000 : (jenis === 'DSP' ? 500000 : (jenis === 'DAFTAR_ULANG' ? 350000 : 100000));
+  }
+
+  async function submitAdminPaymentForm(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const jenis = fd.get('jenis');
+    const studentId = fd.get('student_id');
+    const tgl = fd.get('tanggal_bayar') || getTodayStr();
+    const nom = Number(fd.get('nominal_bayar'));
+    const metode = fd.get('metode_bank');
+    const catatan = fd.get('catatan') || 'Diinput langsung oleh Admin/TU';
+
+    try {
+      if (jenis === 'CATERING_TK') {
+        await API.adjustCateringBalance({
+          student_id: studentId,
+          nominal: nom,
+          metode_bank: metode,
+          tanggal: tgl,
+          catatan
+        }, App.state.session);
+        close();
+        await App.sync(true);
+        Utils.toast('Pembayaran Catering TK berhasil dicatat & saldo diperbarui!', 'success');
+      } else {
+        const cicilan = fd.get('cicilan_ke') || '';
+        const tahapLabel = jenis === 'DSP'
+          ? `Cicilan ${cicilan}`
+          : (jenis === 'DAFTAR_ULANG' ? (cicilan === '2' ? 'Tahap 2 - Seragam & Buku' : 'Tahap 1 - Berkas & Kegiatan') : '');
+        const periode = jenis === 'SPP' ? fd.get('periode') : (fd.get('periode_ta') || `TA ${App.state.data.settings.academic_year}`);
+        const res = await API.recordAdminPayment({
+          student_id: studentId,
+          jenis,
+          periode,
+          cicilan_ke: jenis === 'SPP' ? '' : cicilan,
+          tahap: tahapLabel,
+          nominal_bayar: nom,
+          metode_bank: metode,
+          tanggal_bayar: tgl,
+          catatan
+        }, App.state.session);
+        close();
+        await App.sync(true);
+        const kw = (res && res.tx && res.tx.no_kwitansi) ? ` (Kwitansi ${res.tx.no_kwitansi})` : '';
+        Utils.toast(`Pembayaran ${jenis.replace('_', ' ')} berhasil disimpan${kw}!`, 'success');
+      }
+    } catch (err) {
+      Utils.toast(err.message, 'error');
+    }
   }
 
   // ==================== 3. PENGAJUAN IZIN / SAKIT ====================
@@ -570,16 +742,18 @@ window.Modals = (function () {
     } catch (err) { Utils.toast(err.message, 'error'); }
   }
 
-  // ==================== 7. ADD / EDIT STUDENT MODAL (LENGKAP + AUTO ACCOUNT) ====================
+  // ==================== 7. ADD / EDIT STUDENT MODAL (LENGKAP + AUTO ACCOUNT + DOKUMEN) ====================
   function openStudentFormModal(studentId = '') {
+    studentDocState = { foto: null, kk: null, akta: null };
     const classes = App.state.data.classes || [];
     const s = studentId
       ? App.state.data.students.find(x => x.student_id === studentId)
       : {
           jenjang: 'TK', kelas: classes[0] ? classes[0].nama_kelas : 'TK-A (Pelangi)',
-          catering_tipe: 'WAJIB', catering_hari: 'Kam', status: 'Aktif', jenis_kelamin: 'L',
+          status: 'Aktif', jenis_kelamin: 'L',
           agama: 'Islam', status_keluarga: 'Anak Kandung', berkas_lengkap: 'Lengkap',
-          tanggal_lahir: '2021-05-10', tanggal_masuk: getTodayStr(), tahun_ajaran: App.state.data.settings.academic_year
+          tanggal_lahir: '2021-05-10', tanggal_masuk: getTodayStr(), tahun_ajaran: App.state.data.settings.academic_year,
+          foto_url: '', dok_kk_url: '', dok_akta_url: ''
         };
     const discounts = App.state.data.discounts || [];
     const customSlots = App.state.data.customSlots || [];
@@ -611,7 +785,7 @@ window.Modals = (function () {
           </div>
           <div><label class="font-bold text-slate-600 block mb-1">Alamat Rumah Siswa</label><input name="alamat" value="${esc(s.alamat || '')}" placeholder="Jl. ..., RT/RW, Kel., Kec., Kota" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><label class="font-bold text-slate-600 block mb-1">Jenjang</label><select name="jenjang" onchange="document.getElementById('cat-field').style.display=this.value==='TK'?'block':'none'" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"><option value="TK" ${s.jenjang === 'TK' ? 'selected' : ''}>TK</option><option value="SD" ${s.jenjang === 'SD' ? 'selected' : ''}>SD</option></select></div>
+            <div><label class="font-bold text-slate-600 block mb-1">Jenjang</label><select name="jenjang" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"><option value="TK" ${s.jenjang === 'TK' ? 'selected' : ''}>TK</option><option value="SD" ${s.jenjang === 'SD' ? 'selected' : ''}>SD</option></select></div>
             <div><label class="font-bold text-slate-600 block mb-1">Kelas</label><select name="kelas" required class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold">${classNames.map(c => `<option value="${esc(c)}" ${s.kelas === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
             <div><label class="font-bold text-slate-600 block mb-1">Status Siswa</label><select name="status" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"><option value="Aktif" ${s.status === 'Aktif' ? 'selected' : ''}>Aktif</option><option value="Mutasi" ${s.status === 'Mutasi' ? 'selected' : ''}>Mutasi</option><option value="Lulus" ${s.status === 'Lulus' ? 'selected' : ''}>Lulus</option></select></div>
           </div>
@@ -645,11 +819,38 @@ window.Modals = (function () {
           </div>
         </div>
 
-        <div id="cat-field" style="display:${s.jenjang === 'TK' ? 'block' : 'none'}" class="p-3 rounded-xl bg-teal-50 border border-teal-200">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="font-bold text-teal-900 block mb-1">Kepesertaan Catering TK</label><select name="catering_tipe" class="w-full px-2.5 py-2 rounded-lg border border-teal-300 bg-white"><option value="WAJIB" ${s.catering_tipe === 'WAJIB' ? 'selected' : ''}>Wajib (Kamis saja)</option><option value="PILIHAN" ${s.catering_tipe === 'PILIHAN' ? 'selected' : ''}>Pilihan (Hari Tertentu)</option><option value="TIDAK" ${s.catering_tipe === 'TIDAK' ? 'selected' : ''}>Tidak Ikut Catering</option></select></div>
-            <div><label class="font-bold text-teal-900 block mb-1">Hari (jika Pilihan)</label><input name="catering_hari" value="${esc(s.catering_hari || '')}" placeholder="Sen,Rab,Kam" class="w-full px-2.5 py-2 rounded-lg border border-teal-300 bg-white" /></div>
+        <!-- Bagian 4: Upload Dokumen Siswa (Pas Foto, KK, Akta Kelahiran) -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <p class="font-extrabold text-brand-900 uppercase tracking-wide text-[11px]">4. Dokumen Siswa (Input oleh Admin / TU)</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="font-bold text-slate-700">Pas Foto</label>
+                ${s.foto_url ? `<button type="button" onclick="Modals.openImageModal('${esc(s.foto_url)}','Pas Foto — ${esc(s.nama_lengkap)}')" class="text-[10px] font-bold text-brand-700 hover:underline">Lihat</button>` : '<span class="text-[10px] text-slate-400">Belum ada</span>'}
+              </div>
+              <input type="file" accept="image/*" onchange="Modals.handleStudentDocUpload(this, 'foto')" class="block w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-brand-50 file:text-brand-800 hover:file:bg-brand-100 cursor-pointer" />
+              <div id="doc-preview-foto" class="text-[10px] text-slate-500">${s.foto_url ? 'Foto tersimpan. Pilih file baru untuk mengganti.' : 'JPG/PNG, otomatis dikompresi.'}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="font-bold text-slate-700">Kartu Keluarga (KK)</label>
+                ${s.dok_kk_url ? `<button type="button" onclick="Modals.openImageModal('${esc(s.dok_kk_url)}','Dokumen KK — ${esc(s.nama_lengkap)}')" class="text-[10px] font-bold text-brand-700 hover:underline">Lihat</button>` : '<span class="text-[10px] text-slate-400">Belum ada</span>'}
+              </div>
+              <input type="file" accept="image/*,application/pdf" onchange="Modals.handleStudentDocUpload(this, 'kk')" class="block w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-brand-50 file:text-brand-800 hover:file:bg-brand-100 cursor-pointer" />
+              <div id="doc-preview-kk" class="text-[10px] text-slate-500">${s.dok_kk_url ? 'KK tersimpan. Pilih file baru untuk mengganti.' : 'JPG/PNG/PDF, otomatis dikompresi.'}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="font-bold text-slate-700">Akta Kelahiran</label>
+                ${s.dok_akta_url ? `<button type="button" onclick="Modals.openImageModal('${esc(s.dok_akta_url)}','Akta Kelahiran — ${esc(s.nama_lengkap)}')" class="text-[10px] font-bold text-brand-700 hover:underline">Lihat</button>` : '<span class="text-[10px] text-slate-400">Belum ada</span>'}
+              </div>
+              <input type="file" accept="image/*,application/pdf" onchange="Modals.handleStudentDocUpload(this, 'akta')" class="block w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-brand-50 file:text-brand-800 hover:file:bg-brand-100 cursor-pointer" />
+              <div id="doc-preview-akta" class="text-[10px] text-slate-500">${s.dok_akta_url ? 'Akta tersimpan. Pilih file baru untuk mengganti.' : 'JPG/PNG/PDF, otomatis dikompresi.'}</div>
+            </div>
           </div>
+          <input type="hidden" name="foto_url" value="${esc(s.foto_url || '')}" />
+          <input type="hidden" name="dok_kk_url" value="${esc(s.dok_kk_url || '')}" />
+          <input type="hidden" name="dok_akta_url" value="${esc(s.dok_akta_url || '')}" />
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -670,18 +871,36 @@ window.Modals = (function () {
       </form>`, 'max-w-3xl');
   }
 
+  async function handleStudentDocUpload(input, docKey) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const prev = document.getElementById(`doc-preview-${docKey}`);
+    if (prev) prev.innerHTML = `<span class="text-blue-700 font-semibold">Mengompresi file...</span>`;
+    try {
+      const comp = await compressImage(file, docKey === 'foto' ? { maxWidth: 640, quality: 0.76 } : { maxWidth: 1280, quality: 0.72 });
+      studentDocState[docKey] = comp;
+      if (prev) prev.innerHTML = `<span class="text-emerald-700 font-bold">✓ ${esc(comp.fileName)} (${formatBytes(comp.compressedBytes)})</span>`;
+    } catch (err) {
+      studentDocState[docKey] = null;
+      if (prev) prev.innerHTML = `<span class="text-red-600 font-semibold">${esc(err.message)}</span>`;
+    }
+  }
+
   async function submitStudentForm(e, studentId) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
+    const existing = studentId ? App.state.data.students.find(x => x.student_id === studentId) : null;
     if (studentId) payload.student_id = studentId;
     if (payload.jenjang === 'SD') {
       payload.catering_tipe = 'TIDAK';
       payload.catering_hari = '';
-    } else if (payload.catering_tipe === 'WAJIB') {
+    } else if (existing) {
+      payload.catering_tipe = existing.catering_tipe || 'WAJIB';
+      payload.catering_hari = existing.catering_hari || 'Kam';
+    } else {
+      payload.catering_tipe = 'WAJIB';
       payload.catering_hari = 'Kam';
-    } else if (payload.catering_tipe === 'TIDAK') {
-      payload.catering_hari = '';
     }
     if (payload.tanggal_lahir && !payload.ttl) {
       payload.ttl = `Indonesia, ${window.Utils.formatDate(payload.tanggal_lahir)}`;
@@ -691,7 +910,20 @@ window.Modals = (function () {
     }
     payload.auto_create_account = fd.get('auto_create_account') === 'on';
     try {
+      if (studentDocState.foto) {
+        const up = await API.uploadFile(studentDocState.foto, 'foto', App.state.session);
+        payload.foto_url = up.fileUrl;
+      }
+      if (studentDocState.kk) {
+        const up = await API.uploadFile(studentDocState.kk, 'dokumen', App.state.session);
+        payload.dok_kk_url = up.fileUrl;
+      }
+      if (studentDocState.akta) {
+        const up = await API.uploadFile(studentDocState.akta, 'dokumen', App.state.session);
+        payload.dok_akta_url = up.fileUrl;
+      }
       const res = await API.saveStudent(payload, App.state.session);
+      studentDocState = { foto: null, kk: null, akta: null };
       close();
       await App.sync(true);
       if (res.createdAccount) {
@@ -804,6 +1036,8 @@ window.Modals = (function () {
 
   function openClassModal(classId = '') {
     const c = classId ? (App.state.data.classes || []).find(x => x.class_id === classId) : { jenjang: 'TK', kapasitas: 30, status: 'Aktif' };
+    const guruUsers = (App.state.data.users || []).filter(u => u.role === 'GURU' && u.status !== 'Nonaktif');
+    const hasCurrentGuru = c.wali_kelas && guruUsers.some(g => g.nama === c.wali_kelas);
     show(classId ? 'Edit Data Kelas' : 'Tambah Kelas Baru', `
       <form onsubmit="Modals.submitClassForm(event, '${esc(classId)}')" class="space-y-3.5 text-xs">
         <div class="grid grid-cols-2 gap-3">
@@ -817,11 +1051,19 @@ window.Modals = (function () {
           <div><label class="font-bold text-slate-600 block mb-1">Nama Kelas *</label><input name="nama_kelas" required value="${esc(c.nama_kelas || '')}" placeholder="Misal: TK-A (Matahari) / SD-1B" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold" /></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">Nama Wali Kelas</label><input name="wali_kelas" value="${esc(c.wali_kelas || '')}" placeholder="Bu / Pak ..." class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div>
+            <label class="font-bold text-slate-600 block mb-1">Wali Kelas (Akun Guru Aktif)</label>
+            <select name="wali_kelas" onchange="Modals.onSelectWaliGuru(this)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold">
+              <option value="">-- Belum Ditentukan --</option>
+              ${guruUsers.map(g => `<option value="${esc(g.nama)}" data-wa="${esc(g.no_wa || '')}" ${c.wali_kelas === g.nama ? 'selected' : ''}>${esc(g.nama)}${g.kelas_ampu ? ` (${esc(g.kelas_ampu)})` : ''}</option>`).join('')}
+              ${c.wali_kelas && !hasCurrentGuru ? `<option value="${esc(c.wali_kelas)}" data-wa="${esc(c.wa_wali || '')}" selected>${esc(c.wali_kelas)} (Data Lama)</option>` : ''}
+            </select>
+            ${guruUsers.length === 0 ? `<p class="text-[10px] text-amber-700 mt-1">Belum ada akun Guru aktif. Tambahkan dulu di menu Akun &amp; Kelas.</p>` : ''}
+          </div>
           <div><label class="font-bold text-slate-600 block mb-1">Kapasitas Siswa</label><input name="kapasitas" type="number" min="5" value="${Number(c.kapasitas || 28)}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold" /></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">No. WA Wali Kelas</label><input name="wa_wali" value="${esc(c.wa_wali || '')}" placeholder="62813..." class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">No. WA Wali Kelas</label><input id="cls-wa-wali" name="wa_wali" value="${esc(c.wa_wali || '')}" placeholder="62813..." class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
           <div><label class="font-bold text-slate-600 block mb-1">Status</label><select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="Aktif" ${c.status === 'Aktif' ? 'selected' : ''}>Aktif</option><option value="Nonaktif" ${c.status === 'Nonaktif' ? 'selected' : ''}>Nonaktif</option></select></div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
@@ -829,6 +1071,15 @@ window.Modals = (function () {
           <button type="submit" class="px-5 py-2 rounded-xl bg-brand-800 text-white font-bold">Simpan Kelas</button>
         </div>
       </form>`, 'max-w-lg');
+  }
+
+  function onSelectWaliGuru(selectEl) {
+    const opt = selectEl.options[selectEl.selectedIndex];
+    const waEl = document.getElementById('cls-wa-wali');
+    if (waEl && opt) {
+      const wa = opt.getAttribute('data-wa') || '';
+      if (wa) waEl.value = wa;
+    }
   }
 
   async function submitClassForm(e, classId) {
@@ -965,13 +1216,14 @@ window.Modals = (function () {
     openPaymentModal, submitPaymentForm,
     openCateringTopupModal, submitCateringTopupForm,
     openAdminTopupModal, submitAdminTopupForm,
+    openAdminPaymentModal, onAdminPayJenisChange, submitAdminPaymentForm,
     openIzinModal, submitIzinForm, openIzinArchiveModal,
     openVerifyModal, submitVerify,
     openSppClassModal, exportSppUnpaid,
     openExcelImportModal, downloadStudentTemplate, handleExcelFile, confirmExcelImport,
-    openStudentFormModal, submitStudentForm,
+    openStudentFormModal, handleStudentDocUpload, submitStudentForm,
     openAccountModal, toggleAccountRoleFields, prefillStudentAccount, submitAccountForm,
-    openClassModal, submitClassForm,
+    openClassModal, onSelectWaliGuru, submitClassForm,
     openDiskonModal, submitDiskonForm,
     openReceiptModal, printReceipt, openImageModal,
     handleProfilePhoto, handlePosterUpload
