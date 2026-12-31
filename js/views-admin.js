@@ -2,7 +2,7 @@
  * SIAKAD MANDIRI — Portal Admin / Tata Usaha & Guru Views
  */
 window.AdminViews = (function () {
-  const { esc, formatRp, formatDate, waLink, getTodayStr, SPP_MONTHS } = window.Utils;
+  const { esc, formatRp, formatDate, waLink, getTodayStr, SPP_MONTHS, isHoliday } = window.Utils;
   const { statusBadge, jenjangBadge, componentBadge, avatar, kpiCard, emptyState } = window.UI;
 
   const VALID_STATUS = ['Lunas', 'Lunas DSP', 'Cicilan Lunas', 'Terverifikasi', 'Sebagian'];
@@ -417,6 +417,8 @@ window.AdminViews = (function () {
     const kelas = (isGuruLocked ? state.session.user.kelas_ampu : state.ui.attKelas) || defaultKelas;
     const roster = (state.data.students || []).filter(s => s.kelas === kelas);
     const draft = state.ui.attDraft || {};
+    const curJenjang = roster[0] ? roster[0].jenjang : 'TK';
+    const holToday = isHoliday(tanggal, curJenjang, state.data.settings);
 
     // Initialize status per student
     const rows = roster.map(s => {
@@ -441,10 +443,22 @@ window.AdminViews = (function () {
             <h2 class="text-lg font-extrabold text-slate-900">Presensi Harian Siswa</h2>
             <p class="text-xs text-slate-500">Input kehadiran cepat per kelas dalam 1 batch request ke Google Sheets.</p>
           </div>
-          <button onclick="AdminViews.markAllPresent('${esc(kelas)}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition flex items-center gap-1.5 self-start sm:self-auto">
-            <i data-lucide="check-check" class="w-4 h-4"></i> Tandai Semua Hadir
-          </button>
+          <div class="flex flex-wrap gap-2 self-start sm:self-auto">
+            ${role === 'ADMIN' ? `
+            <button onclick="App.setUi('setTab','libur', true); App.navigate('admin-pengaturan')" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition flex items-center gap-1.5">
+              <i data-lucide="calendar-off" class="w-4 h-4"></i> Atur Tanggal Libur
+            </button>` : ''}
+            <button onclick="AdminViews.markAllPresent('${esc(kelas)}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition flex items-center gap-1.5">
+              <i data-lucide="check-check" class="w-4 h-4"></i> Tandai Semua Hadir
+            </button>
+          </div>
         </div>
+
+        ${holToday ? `
+          <div class="p-4 rounded-xl bg-violet-50 border border-violet-200 text-violet-900 flex items-center gap-3 text-xs">
+            <i data-lucide="calendar-off" class="w-5 h-5 text-violet-600 shrink-0"></i>
+            <div><b>Hari Libur Sekolah (${esc(formatDate(tanggal))}):</b> ${esc(holToday.keterangan)} • Auto-potong Catering TK otomatis dinonaktifkan pada tanggal ini.</div>
+          </div>` : ''}
 
         <div class="card p-4 flex flex-wrap gap-3 items-center">
           <div>
@@ -1005,6 +1019,8 @@ window.AdminViews = (function () {
           ${[
             ['umum', 'Umum & Sekolah'],
             ['tarif', 'Master Tarif & Diskon'],
+            ['libur', 'Kalender & Hari Libur'],
+            ['bantuan', 'Bantuan & Kontak Sekolah'],
             ['performa', 'Performa, Cache & Koneksi GAS']
           ].map(([k, lbl]) => `
             <button onclick="App.setUi('setTab','${k}')" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition ${tab === k ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${lbl}</button>
@@ -1113,6 +1129,100 @@ window.AdminViews = (function () {
                     </div>`).join('')}
                 </div>
               </div>
+            ` : tab === 'libur' ? `
+              <!-- Kalender & Hari Libur Sekolah -->
+              <div class="card p-5 space-y-4">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Tentukan Tanggal Libur Sekolah</h3>
+                  <p class="text-xs text-slate-500">Tanggal libur otomatis tampil di kalender orang tua, tidak dihitung sebagai hari efektif presensi, dan tidak memotong saldo Catering TK.</p>
+                </div>
+                <form onsubmit="AdminViews.addHoliday(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div>
+                    <label class="text-[11px] font-bold text-slate-600 block mb-1">Tanggal Libur *</label>
+                    <input name="tanggal" type="date" required value="${getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="text-[11px] font-bold text-slate-600 block mb-1">Keterangan Libur *</label>
+                    <input name="keterangan" required placeholder="Contoh: Libur Semester / Hari Raya / Cuti Bersama" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+                  </div>
+                  <div class="flex gap-2">
+                    <select name="jenjang" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold flex-1">
+                      <option value="SEMUA">TK & SD</option>
+                      <option value="TK">TK Saja</option>
+                      <option value="SD">SD Saja</option>
+                    </select>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 shrink-0">+ Tambah</button>
+                  </div>
+                </form>
+
+                <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
+                  <table class="data-table">
+                    <thead><tr><th>Tanggal</th><th>Keterangan</th><th>Berlaku Untuk</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                      ${(s.holidays || []).slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal)).map(h => `
+                        <tr>
+                          <td class="text-xs font-bold whitespace-nowrap">${esc(formatDate(h.tanggal))}</td>
+                          <td class="text-xs font-medium text-slate-800">${esc(h.keterangan)}</td>
+                          <td><span class="px-2 py-0.5 rounded text-[11px] font-bold bg-violet-50 text-violet-700">${esc(h.jenjang || 'SEMUA')}</span></td>
+                          <td><button onclick="AdminViews.deleteHoliday('${esc(h.id)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button></td>
+                        </tr>`).join('') || `<tr><td colspan="4">${emptyState('Belum ada tanggal libur diatur', 'Tambahkan tanggal libur di formulir atas.', 'calendar-off')}</td></tr>`}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ` : tab === 'bantuan' ? `
+              <!-- Pengaturan Bantuan & Kontak Sekolah oleh Admin -->
+              ${(() => {
+                const hc = s.help_config || {};
+                const faqs = Array.isArray(hc.faqs) ? hc.faqs : [];
+                return `
+                <form onsubmit="AdminViews.saveHelpConfig(event)" class="card p-5 space-y-4">
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-900">Setting Bantuan & Kontak Sekolah (Portal Orang Tua)</h3>
+                    <p class="text-xs text-slate-500">Atur kontak WhatsApp, jam layanan Tata Usaha, dan kartu bantuan tambahan yang tampil di menu Bantuan & Kontak.</p>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                    <div><label class="font-bold text-slate-600 block mb-1">Judul Kartu Kontak Utama</label><input name="tu_title" value="${esc(hc.tu_title || 'Tata Usaha & Keuangan')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+                    <div><label class="font-bold text-slate-600 block mb-1">Nomor WA Tata Usaha</label><input name="wa_tu" value="${esc(s.wa_tu || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
+                    <div class="sm:col-span-2"><label class="font-bold text-slate-600 block mb-1">Deskripsi Kartu Tata Usaha</label><input name="tu_desc" value="${esc(hc.tu_desc || 'Konfirmasi SPP, DSP, Daftar Ulang & Buku Induk')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+                    <div class="sm:col-span-2"><label class="font-bold text-slate-600 block mb-1">Jam Layanan TU</label><input name="operating_hours" value="${esc(s.operating_hours || 'Sen–Jum, 07.30–14.30 WIB')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+                  </div>
+
+                  <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                    <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                      <input type="checkbox" name="extra_enabled" ${hc.extra_enabled ? 'checked' : ''} class="w-4 h-4 accent-brand-800" />
+                      Tampilkan Kartu Kontak Tambahan (misal: Layanan Informasi / Kepala Sekolah / PPDB)
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div><label class="font-bold text-slate-600 block mb-1">Judul Kartu</label><input name="extra_title" value="${esc(hc.extra_title || 'Layanan Informasi & PPDB')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+                      <div><label class="font-bold text-slate-600 block mb-1">Nomor WhatsApp</label><input name="extra_wa" value="${esc(hc.extra_wa || '')}" placeholder="62812..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" /></div>
+                      <div><label class="font-bold text-slate-600 block mb-1">Deskripsi Singkat</label><input name="extra_desc" value="${esc(hc.extra_desc || 'Informasi sekolah & pendaftaran')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" /></div>
+                    </div>
+                  </div>
+                  <div class="flex justify-end"><button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-800 text-white text-xs font-bold">Simpan Pengaturan Kontak</button></div>
+                </form>
+
+                <div class="card p-5 space-y-4">
+                  <h3 class="text-sm font-bold text-slate-900">Kelola Daftar FAQ (Pertanyaan Umum)</h3>
+                  <form onsubmit="AdminViews.addFaq(event)" class="space-y-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <input name="q" required placeholder="Pertanyaan baru (misal: Kapan pembagian rapor?)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold" />
+                    <div class="flex gap-2">
+                      <input name="a" required placeholder="Jawaban singkat dan jelas..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white" />
+                      <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold shrink-0">+ Tambah FAQ</button>
+                    </div>
+                  </form>
+                  <div class="space-y-2">
+                    ${faqs.map((f, idx) => `
+                      <div class="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3 text-xs">
+                        <div>
+                          <p class="font-bold text-slate-900">${esc(f.q)}</p>
+                          <p class="text-slate-600 mt-0.5">${esc(f.a)}</p>
+                        </div>
+                        <button onclick="AdminViews.deleteFaq(${idx})" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-semibold shrink-0 hover:bg-red-100">Hapus</button>
+                      </div>`).join('') || `<p class="text-xs text-slate-400">Belum ada FAQ tersimpan.</p>`}
+                  </div>
+                </div>`;
+              })()}
             ` : `
               <!-- Performa, Cache & Koneksi LIVE Apps Script -->
               <div class="card p-5 space-y-4">
@@ -1337,12 +1447,90 @@ window.AdminViews = (function () {
     Utils.toast(`${missing.length} akun siswa otomatis berhasil dibuat!`, 'success');
   }
 
+  async function addHoliday(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const cur = [...(App.state.data.settings.holidays || [])];
+    cur.push({
+      id: 'HOL-' + Date.now(),
+      tanggal: fd.get('tanggal'),
+      keterangan: fd.get('keterangan'),
+      jenjang: fd.get('jenjang') || 'SEMUA'
+    });
+    try {
+      await API.saveSettings({ holidays: cur }, App.state.session);
+      await App.sync(true);
+      Utils.toast('Tanggal libur berhasil ditambahkan!', 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function deleteHoliday(holId) {
+    const cur = (App.state.data.settings.holidays || []).filter(h => h.id !== holId);
+    try {
+      await API.saveSettings({ holidays: cur }, App.state.session);
+      await App.sync(true);
+      Utils.toast('Tanggal libur dihapus.', 'info');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function saveHelpConfig(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const oldHc = App.state.data.settings.help_config || {};
+    const help_config = {
+      ...oldHc,
+      tu_title: fd.get('tu_title'),
+      tu_desc: fd.get('tu_desc'),
+      extra_enabled: fd.get('extra_enabled') === 'on',
+      extra_title: fd.get('extra_title'),
+      extra_wa: fd.get('extra_wa'),
+      extra_desc: fd.get('extra_desc')
+    };
+    try {
+      await API.saveSettings({
+        wa_tu: fd.get('wa_tu'),
+        operating_hours: fd.get('operating_hours'),
+        help_config
+      }, App.state.session);
+      await App.sync(true);
+      Utils.toast('Pengaturan Bantuan & Kontak Sekolah disimpan!', 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function addFaq(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const oldHc = App.state.data.settings.help_config || {};
+    const faqs = [...(Array.isArray(oldHc.faqs) ? oldHc.faqs : []), { q: fd.get('q'), a: fd.get('a') }];
+    try {
+      await API.saveSettings({ help_config: { ...oldHc, faqs } }, App.state.session);
+      await App.sync(true);
+      Utils.toast('FAQ baru ditambahkan!', 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function deleteFaq(idx) {
+    const oldHc = App.state.data.settings.help_config || {};
+    const faqs = (oldHc.faqs || []).filter((_, i) => i !== idx);
+    try {
+      await API.saveSettings({ help_config: { ...oldHc, faqs } }, App.state.session);
+      await App.sync(true);
+      Utils.toast('FAQ dihapus.', 'info');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
   function exportSiswaExcel() {
     const rows = (App.state.data.students || []).map(s => ({
-      NISN: s.nisn, NIS: s.nis, 'Nama Lengkap': s.nama_lengkap, Jenjang: s.jenjang,
-      Kelas: s.kelas, 'Nama Ortu': s.nama_ibu_wali, 'No. WA': s.no_wa,
-      'Status Catering': s.catering_tipe, 'Kode Diskon': s.kode_diskon || '',
-      'Custom Slot': s.custom_slot || '', Status: s.status
+      NISN: s.nisn, NIS: s.nis, 'Nama Lengkap': s.nama_lengkap, 'Nama Panggilan': s.nama_panggilan || '',
+      Gender: s.jenis_kelamin || 'L', 'Tanggal Lahir': s.tanggal_lahir || '', 'Tempat Tanggal Lahir': s.ttl || '',
+      Agama: s.agama || 'Islam', 'Anak Ke': s.anak_ke || '', Alamat: s.alamat || '', 'Golongan Darah': s.golongan_darah || '',
+      'Status Keluarga': s.status_keluarga || 'Anak Kandung', Jenjang: s.jenjang, Kelas: s.kelas,
+      'Tanggal Masuk': s.tanggal_masuk || '', 'Nama Ayah': s.nama_ayah || '', 'Pekerjaan Ayah': s.pekerjaan_ayah || '',
+      'Nama Ibu / Wali': s.nama_ibu_wali, 'Pekerjaan Ibu': s.pekerjaan_ibu || '', 'No. WA': s.no_wa,
+      'Alamat Wali': s.alamat_wali || '', 'No. Akta Kelahiran': s.no_akta_kelahiran || '', 'No. KK': s.no_kk || '',
+      'Asal Sekolah': s.asal_sekolah || '', 'Catatan Alergi': s.catatan_alergi || '',
+      'Status Catering': s.catering_tipe, 'Hari Catering': s.catering_hari || '',
+      'Kode Diskon': s.kode_diskon || '', 'Custom Slot': s.custom_slot || '', Status: s.status
     }));
     Utils.exportToExcel(rows, 'data-siswa-siakad-mandiri.xlsx', 'Buku_Induk');
   }
@@ -1365,6 +1553,7 @@ window.AdminViews = (function () {
     markAllPresent, setAttendanceDraft, setAttendanceNote, saveAttendance, verifyTopup,
     saveGeneralSettings, saveAllTarifs, saveCustomSlot, testGasUrl, saveGasUrl, switchToDemoMode, resetDemo,
     deleteAccount, deleteClass, generateMissingStudentAccounts,
+    addHoliday, deleteHoliday, saveHelpConfig, addFaq, deleteFaq,
     exportSiswaExcel, exportLaporanExcel
   };
 })();

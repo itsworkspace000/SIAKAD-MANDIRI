@@ -15,7 +15,7 @@ var SHEET_SCHEMAS = {
     'jenis_kelamin', 'ttl', 'tanggal_lahir', 'agama', 'anak_ke', 'alamat',
     'golongan_darah', 'status_keluarga', 'jenjang', 'kelas', 'status',
     'foto_url', 'tanggal_masuk', 'tahun_ajaran', 'wali_kelas',
-    'nama_ayah', 'pekerjaan_ayah', 'nama_ibu_wali', 'no_wa', 'alamat_wali',
+    'nama_ayah', 'pekerjaan_ayah', 'nama_ibu_wali', 'pekerjaan_ibu', 'no_wa', 'alamat_wali',
     'no_akta_kelahiran', 'no_kk', 'asal_sekolah', 'catatan_alergi',
     'catering_tipe', 'catering_hari', 'kode_diskon', 'custom_slot',
     'spp_custom', 'dsp_target_custom', 'du_target_custom', 'berkas_lengkap'
@@ -89,6 +89,15 @@ function setupDatabase() {
         .setBackground('#1E3A8A')
         .setFontColor('#FFFFFF');
       sheet.setFrozenRows(1);
+    } else {
+      // Migrasi kolom baru otomatis jika sheet sudah ada sebelumnya
+      var curHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+      var missing = headers.filter(function (h) { return curHeaders.indexOf(h) === -1; });
+      if (missing.length > 0) {
+        var startCol = curHeaders.length + 1;
+        sheet.getRange(1, startCol, 1, missing.length).setValues([missing])
+          .setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF');
+      }
     }
   });
 
@@ -185,7 +194,22 @@ function seedDefaultsIfEmpty_(ss) {
       ['cache_ttl_min', '15', now],
       ['batch_processing', 'true', now],
       ['wa_tu', '6281234567890', now],
-      ['wa_catering', '6281298765432', now],
+      ['operating_hours', 'Sen–Jum, 07.30–14.30 WIB', now],
+      ['holidays', JSON.stringify([]), now],
+      ['help_config', JSON.stringify({
+        tu_title: 'Tata Usaha & Keuangan',
+        tu_desc: 'Konfirmasi SPP, DSP, Daftar Ulang & Buku Induk',
+        extra_enabled: false,
+        extra_title: 'Layanan Informasi & PPDB',
+        extra_desc: 'Informasi pendaftaran & layanan umum sekolah',
+        extra_wa: '6281234567890',
+        faqs: [
+          { q: 'Kapan batas waktu pembayaran SPP bulanan?', a: 'Jatuh tempo SPP setiap tanggal 10 bulan berjalan. Upload bukti transfer dapat dilakukan kapan saja melalui menu Pembayaran → SPP Bulanan.' },
+          { q: 'Bagaimana cara kerja verifikasi pembayaran?', a: 'Setelah Anda mengunggah bukti transfer, tim Tata Usaha memverifikasi dalam 1×24 jam kerja dan menerbitkan kwitansi resmi digital (KW-YYYYMMDD-XXX).' },
+          { q: 'Bagaimana aturan Catering TK?', a: 'Catering Wajib berlaku setiap hari Kamis, atau pilih Catering Pilihan untuk memilih hari tertentu sesuai kebutuhan. Sisa deposit positif otomatis berlanjut ke bulan berikutnya.' },
+          { q: 'Bagaimana cara memperbarui data Buku Induk / foto siswa?', a: 'Foto profil dapat diperbarui langsung dari menu Profil Siswa. Untuk perubahan nama, alamat, atau data wali, gunakan tombol Ajukan Perubahan Data ke Tata Usaha.' }
+        ]
+      }), now],
       ['catering_poster_url', '', now],
       ['catering_poster_month', 'Desember 2026', now],
       ['bank_accounts', JSON.stringify([
@@ -239,11 +263,15 @@ function seedDemoData() {
     return;
   }
   var samples = [
-    ['SIS-001', '3204010001', '26001', 'Ahmad Fauzi', 'Fauzi', 'L', 'Bandung, 14 Mei 2021', 'Islam', '1', 'Jl. Melati No. 12', 'O', 'Anak Kandung', 'TK', 'TK-B (Bintang)', 'Aktif', '', '2025-07-14', '2026/2027', 'Bu Rina', 'H. Ridwan', 'Wiraswasta', 'Ibu Aminah', '6281288881001', 'Jl. Melati No. 12', 'AK-2021-001', 'KK-320401001', '-', 'Tidak ada', 'WAJIB', '', '', '', '', '', '', 'Lengkap'],
-    ['SIS-002', '3204010002', '26002', 'Aisyah Putri', 'Aisyah', 'P', 'Bandung, 22 Jan 2022', 'Islam', '2', 'Jl. Mawar No. 5', 'A', 'Anak Kandung', 'TK', 'TK-A (Pelangi)', 'Aktif', '', '2026-07-13', '2026/2027', 'Bu Sari', 'Dedi Kurniawan', 'Karyawan Swasta', 'Ibu Dewi', '6281288881002', 'Jl. Mawar No. 5', 'AK-2022-002', 'KK-320401002', '-', 'Alergi udang', 'PILIHAN', 'Sen,Rab,Jum', 'DOMISILI', '', '', '', '', 'Lengkap'],
-    ['SIS-065', '3204010065', '23065', 'Siti Nurhaliza', 'Siti', 'P', 'Cimahi, 09 Agu 2017', 'Islam', '1', 'Jl. Kenanga No. 8', 'B', 'Anak Kandung', 'SD', 'SD-3', 'Aktif', '', '2023-07-17', '2026/2027', 'Pak Arif', 'Budi Santoso', 'PNS', 'Ibu Rahma', '6281288881065', 'Jl. Kenanga No. 8', 'AK-2017-065', 'KK-320401065', 'TK Mandiri', 'Tidak ada', 'TIDAK', '', '', '', '', '', '', 'Lengkap']
+    { student_id: 'SIS-001', nisn: '3204010001', nis: '26001', nama_lengkap: 'Ahmad Fauzi', nama_panggilan: 'Fauzi', jenis_kelamin: 'L', ttl: 'Bandung, 14 Maret 2021', tanggal_lahir: '2021-03-14', agama: 'Islam', anak_ke: '1', alamat: 'Jl. Melati No. 12', golongan_darah: 'O', status_keluarga: 'Anak Kandung', jenjang: 'TK', kelas: 'TK-B (Bintang)', status: 'Aktif', foto_url: '', tanggal_masuk: '2025-07-14', tahun_ajaran: '2026/2027', wali_kelas: 'Bu Rina', nama_ayah: 'H. Ridwan', pekerjaan_ayah: 'Wiraswasta', nama_ibu_wali: 'Ibu Aminah', pekerjaan_ibu: 'Ibu Rumah Tangga', no_wa: '6281288881001', alamat_wali: 'Jl. Melati No. 12', no_akta_kelahiran: 'AK-2021-001', no_kk: 'KK-320401001', asal_sekolah: '-', catatan_alergi: 'Tidak ada', catering_tipe: 'WAJIB', catering_hari: 'Kam', kode_diskon: '', custom_slot: '', spp_custom: '', dsp_target_custom: '', du_target_custom: '', berkas_lengkap: 'Lengkap' },
+    { student_id: 'SIS-002', nisn: '3204010002', nis: '26002', nama_lengkap: 'Aisyah Putri', nama_panggilan: 'Aisyah', jenis_kelamin: 'P', ttl: 'Bandung, 22 Jan 2022', tanggal_lahir: '2022-01-22', agama: 'Islam', anak_ke: '2', alamat: 'Jl. Mawar No. 5', golongan_darah: 'A', status_keluarga: 'Anak Kandung', jenjang: 'TK', kelas: 'TK-A (Pelangi)', status: 'Aktif', foto_url: '', tanggal_masuk: '2026-07-13', tahun_ajaran: '2026/2027', wali_kelas: 'Bu Sari', nama_ayah: 'Dedi Kurniawan', pekerjaan_ayah: 'Karyawan Swasta', nama_ibu_wali: 'Ibu Dewi', pekerjaan_ibu: 'Guru', no_wa: '6281288881002', alamat_wali: 'Jl. Mawar No. 5', no_akta_kelahiran: 'AK-2022-002', no_kk: 'KK-320401002', asal_sekolah: '-', catatan_alergi: 'Alergi udang', catering_tipe: 'PILIHAN', catering_hari: 'Sen,Rab,Kam', kode_diskon: 'DOMISILI', custom_slot: '', spp_custom: '', dsp_target_custom: '', du_target_custom: '', berkas_lengkap: 'Lengkap' },
+    { student_id: 'SIS-065', nisn: '3204010065', nis: '23065', nama_lengkap: 'Siti Nurhaliza', nama_panggilan: 'Siti', jenis_kelamin: 'P', ttl: 'Cimahi, 09 Agu 2017', tanggal_lahir: '2017-08-09', agama: 'Islam', anak_ke: '1', alamat: 'Jl. Kenanga No. 8', golongan_darah: 'B', status_keluarga: 'Anak Kandung', jenjang: 'SD', kelas: 'SD-3', status: 'Aktif', foto_url: '', tanggal_masuk: '2023-07-17', tahun_ajaran: '2026/2027', wali_kelas: 'Pak Arif', nama_ayah: 'Budi Santoso', pekerjaan_ayah: 'PNS', nama_ibu_wali: 'Ibu Rahma', pekerjaan_ibu: 'Wiraswasta', no_wa: '6281288881065', alamat_wali: 'Jl. Kenanga No. 8', no_akta_kelahiran: 'AK-2017-065', no_kk: 'KK-320401065', asal_sekolah: 'TK Mandiri', catatan_alergi: 'Tidak ada', catering_tipe: 'TIDAK', catering_hari: '', kode_diskon: '', custom_slot: '', spp_custom: '', dsp_target_custom: '', du_target_custom: '', berkas_lengkap: 'Lengkap' }
   ];
-  sheet.getRange(2, 1, samples.length, samples[0].length).setValues(samples);
+  var headers = SHEET_SCHEMAS.Master_Siswa;
+  var matrix = samples.map(function (obj) {
+    return headers.map(function (h) { return obj[h] !== undefined ? obj[h] : ''; });
+  });
+  sheet.getRange(2, 1, matrix.length, headers.length).setValues(matrix);
   var txSheet = ss.getSheetByName('Transaksi_Catering');
   var now = new Date().toISOString();
   txSheet.getRange(2, 1, 2, 14).setValues([

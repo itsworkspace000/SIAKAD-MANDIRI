@@ -216,8 +216,14 @@ window.App = (function () {
     // PARENT PORTAL
     const student = getActiveParentStudent();
     const isTK = student && student.jenjang === 'TK';
-    const decAtt = (state.data.attendance || []).filter(a => a.student_id === (student ? student.student_id : '') && a.tanggal.startsWith('2026-12'));
-    const decPct = decAtt.length ? Math.round((decAtt.filter(a => a.status_hadir === 'Hadir').length / decAtt.length) * 100) : 90;
+    const curMonth = window.Utils.getTodayStr().slice(0, 7);
+    const curMonthShort = window.Utils.MONTHS_SHORT[Math.max(0, Number(curMonth.slice(5, 7)) - 1)] || 'Bln';
+    const curAtt = (state.data.attendance || []).filter(a =>
+      a.student_id === (student ? student.student_id : '') &&
+      String(a.tanggal).startsWith(curMonth) &&
+      !window.Utils.isHoliday(a.tanggal, student ? student.jenjang : 'TK', state.data.settings)
+    );
+    const curPct = curAtt.length ? Math.round((curAtt.filter(a => a.status_hadir === 'Hadir').length / curAtt.length) * 100) : 0;
 
     const navBtn = (route, icon, label, badge = '', sublabel = '') => `
       <button onclick="App.navigate('${route}')" class="nav-item ${state.route === route ? 'active' : ''}">
@@ -233,7 +239,7 @@ window.App = (function () {
       <p class="px-2.5 pt-1 pb-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider">Portal Orang Tua</p>
       ${navBtn('beranda', 'home', 'Beranda')}
       ${navBtn('profil', 'id-card', 'Profil Siswa', '', 'Data Buku Induk')}
-      ${navBtn('presensi', 'calendar-days', 'Presensi & Kehadiran', '', `Des: ${decPct}%`)}
+      ${navBtn('presensi', 'calendar-days', 'Presensi & Kehadiran', '', `${curMonthShort}: ${curPct}%`)}
       <div>
         <button onclick="App.togglePayMenu()" class="nav-item ${state.route.startsWith('pembayaran') ? 'active' : ''}">
           <i data-lucide="wallet" class="w-4 h-4 shrink-0"></i>

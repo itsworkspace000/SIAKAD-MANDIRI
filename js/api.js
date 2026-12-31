@@ -104,11 +104,15 @@ window.API = (function () {
       const raw = localStorage.getItem(CFG.STORAGE_KEYS.DB_DEMO);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (!parsed.classes || !parsed.users) {
+        let dirty = false;
+        if (!parsed.classes || !parsed.users || !parsed.settings.holidays || !parsed.settings.help_config) {
           const fresh = window.MockSeed.generate();
-          if (!parsed.classes) parsed.classes = fresh.classes;
-          if (!parsed.users) parsed.users = fresh.users;
-          saveDemoDb(parsed);
+          if (!parsed.classes) { parsed.classes = fresh.classes; dirty = true; }
+          if (!parsed.users) { parsed.users = fresh.users; dirty = true; }
+          if (!parsed.settings.holidays) { parsed.settings.holidays = fresh.settings.holidays; dirty = true; }
+          if (!parsed.settings.help_config) { parsed.settings.help_config = fresh.settings.help_config; dirty = true; }
+          if (!parsed.settings.operating_hours) { parsed.settings.operating_hours = fresh.settings.operating_hours; dirty = true; }
+          if (dirty) saveDemoDb(parsed);
         }
         return parsed;
       }
@@ -402,15 +406,16 @@ window.API = (function () {
       else db.attendance.push(row);
     });
 
-    // Silent Idempotent Catering TK Auto-Deduction & KOREKSI Refund
+    // Silent Idempotent Catering TK Auto-Deduction & KOREKSI Refund (Kamis untuk Wajib, hari pilihan untuk Pilihan, skip Hari Libur)
     let deducted = 0, refunded = 0;
-    if (autoDeduct && jenjang === 'TK') {
+    const isHol = window.Utils.isHoliday(tanggal, 'TK', db.settings);
+    if (autoDeduct && jenjang === 'TK' && !isHol) {
       const dayShort = window.Utils.getDayShort(tanggal);
       records.forEach(r => {
         const st = db.students.find(s => s.student_id === r.student_id);
         if (!st || st.jenjang !== 'TK') return;
         const tipe = String(st.catering_tipe || 'WAJIB').toUpperCase();
-        const eligible = tipe === 'WAJIB' || (tipe === 'PILIHAN' && String(st.catering_hari || '').split(',').map(x => x.trim()).includes(dayShort));
+        const eligible = (tipe === 'WAJIB' && dayShort === 'Kam') || (tipe === 'PILIHAN' && String(st.catering_hari || '').split(',').map(x => x.trim()).includes(dayShort));
         if (!eligible) return;
 
         const refKey = `${r.student_id}|${tanggal}|CATERING`;
@@ -553,6 +558,23 @@ window.API = (function () {
     db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'VERIFY_PAYMENT', target: tx.tx_id, detail: `${tx.status} ${tx.no_kwitansi || ''}` });
     saveDemoDb(db);
     return { ok: true, tx };
+  }
+
+  async function saveCateringPreference(payload, session) {
+    if (CFG.isLiveMode()) return await callGas('saveCateringPreference', payload, session.token);
+    const db = loadDemoDb();
+    const sid = session.user.role === 'PARENT' ? session.user.student_id : payload.student_id;
+    const st = db.students.find(s => s.student_id === sid);
+    if (!st) throw new Error('Siswa tidak ditemukan.');
+    if (st.jenjang !== 'TK') throw new Error('Catering hanya untuk jenjang TK.');
+    let tipe = String(payload.catering_tipe || 'WAJIB').toUpperCase();
+    if (!['WAJIB', 'PILIHAN', 'TIDAK'].includes(tipe)) tipe = 'WAJIB';
+    const hari = tipe === 'WAJIB' ? 'Kam' : (tipe === 'PILIHAN' ? String(payload.catering_hari || 'Kam') : '');
+    st.catering_tipe = tipe;
+    st.catering_hari = hari;
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'SAVE_CATERING_PREF', target: sid, detail: `${tipe} (${hari || '-'})` });
+    saveDemoDb(db);
+    return { ok: true, catering_tipe: tipe, catering_hari: hari };
   }
 
   async function submitCateringTopup(payload, session) {
@@ -713,6 +735,7 @@ window.API = (function () {
     submitIzin,
     submitPayment,
     verifyPayment,
+    saveCateringPreference,
     submitCateringTopup,
     verifyCateringTopup,
     adjustCateringBalance,

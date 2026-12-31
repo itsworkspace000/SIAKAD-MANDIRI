@@ -109,6 +109,8 @@ function handleAction_(action, payload, token) {
       return jsonResponse_(verifyPayment_(payload, session));
 
     // Catering TK
+    case 'saveCateringPreference':
+      return jsonResponse_(saveCateringPreference_(payload, session));
     case 'submitCateringTopup':
       return jsonResponse_(submitCateringTopup_(payload, session));
     case 'verifyCateringTopup':
@@ -254,8 +256,8 @@ function getSettingsMap_() {
   var rows = readSheetAsObjects_('Pengaturan');
   var map = {};
   rows.forEach(function (r) {
-    if (r.key === 'bank_accounts') {
-      try { map[r.key] = JSON.parse(r.value); } catch (e) { map[r.key] = []; }
+    if (r.key === 'bank_accounts' || r.key === 'holidays' || r.key === 'help_config') {
+      try { map[r.key] = JSON.parse(r.value); } catch (e) { map[r.key] = (r.key === 'help_config' ? {} : []); }
     } else if (r.value === 'true' || r.value === 'false') {
       map[r.key] = r.value === 'true';
     } else {
@@ -743,6 +745,17 @@ function getDayShortId_(dateStr) {
   return ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][d.getDay()];
 }
 
+function isHolidayDate_(dateStr, jenjang, settings) {
+  var holidays = settings.holidays || [];
+  for (var i = 0; i < holidays.length; i++) {
+    if (String(holidays[i].tanggal) === String(dateStr)) {
+      var hJenjang = holidays[i].jenjang || 'SEMUA';
+      if (hJenjang === 'SEMUA' || hJenjang === jenjang) return true;
+    }
+  }
+  return false;
+}
+
 function saveAttendanceBatch_(payload, session) {
   var tanggal = payload.tanggal;
   var kelas = payload.kelas;
@@ -756,6 +769,7 @@ function saveAttendanceBatch_(payload, session) {
     var settings = getSettingsMap_();
     var autoDeduct = settings.auto_deduct_catering !== false;
     var cateringRate = Number(settings.catering_rate || 10000);
+    var isHoliday = isHolidayDate_(tanggal, jenjang, settings);
     var now = new Date().toISOString();
 
     var pSheet = getSS_().getSheetByName('Presensi');
@@ -796,7 +810,7 @@ function saveAttendanceBatch_(payload, session) {
     // Idempotent silent Catering TK auto-deduction
     var deducted = 0;
     var refunded = 0;
-    if (autoDeduct && jenjang === 'TK') {
+    if (autoDeduct && jenjang === 'TK' && !isHoliday) {
       var students = readSheetAsObjects_('Master_Siswa');
       var studentMap = {};
       students.forEach(function (s) { studentMap[s.student_id] = s; });
@@ -823,7 +837,7 @@ function saveAttendanceBatch_(payload, session) {
         if (!st || st.jenjang !== 'TK') return;
         var tipe = String(st.catering_tipe || 'WAJIB').toUpperCase();
         var eligible = false;
-        if (tipe === 'WAJIB') eligible = true;
+        if (tipe === 'WAJIB') eligible = (dayName === 'Kam'); // Catering Wajib khusus hari Kamis saja
         else if (tipe === 'PILIHAN') {
           var days = String(st.catering_hari || '').split(',').map(function (x) { return x.trim(); });
           eligible = days.indexOf(dayName) !== -1;
@@ -1041,6 +1055,28 @@ function verifyPayment_(payload, session) {
 }
 
 // ==================== CATERING TK ====================
+
+function saveCateringPreference_(payload, session) {
+  var studentId = session.role === 'PARENT' ? session.student_id : payload.student_id;
+  if (!studentId) return { ok: false, error: 'student_id wajib diisi.' };
+  var students = readSheetAsObjects_('Master_Siswa');
+  var st = students.filter(function (s) { return s.student_id === studentId; })[0];
+  if (!st) return { ok: false, error: 'Siswa tidak ditemukan.' };
+  if (st.jenjang !== 'TK') return { ok: false, error: 'Catering hanya berlaku untuk jenjang TK.' };
+
+  var tipe = String(payload.catering_tipe || 'WAJIB').toUpperCase();
+  if (['WAJIB', 'PILIHAN', 'TIDAK'].indexOf(tipe) === -1) tipe = 'WAJIB';
+  var hari = tipe === 'WAJIB' ? 'Kam' : (tipe === 'PILIHAN' ? String(payload.catering_hari || 'Kam') : '');
+
+  upsertRowByKey_('Master_Siswa', 'student_id', studentId, {
+    student_id: studentId,
+    catering_tipe: tipe,
+    catering_hari: hari
+  });
+  invalidateAllCache_();
+  logAudit_(session, 'SAVE_CATERING_PREF', studentId, tipe + (hari ? ' (' + hari + ')' : ''));
+  return { ok: true, catering_tipe: tipe, catering_hari: hari };
+}
 
 function submitCateringTopup_(payload, session) {
   var studentId = session.role === 'PARENT' ? session.student_id : payload.student_id;

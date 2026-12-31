@@ -65,7 +65,19 @@ window.Utils = (function () {
   }
 
   function getTodayStr() {
+    if (window.SIAKAD_CONFIG && window.SIAKAD_CONFIG.isLiveMode()) {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+      } catch (_) {
+        return new Date().toISOString().slice(0, 10);
+      }
+    }
     return '2026-12-31';
+  }
+
+  function isHoliday(dateStr, jenjang, settings) {
+    const holidays = (settings && settings.holidays) || [];
+    return holidays.find(h => String(h.tanggal) === String(dateStr) && (!h.jenjang || h.jenjang === 'SEMUA' || h.jenjang === jenjang)) || null;
   }
 
   function formatBytes(bytes) {
@@ -300,7 +312,7 @@ window.Utils = (function () {
 
   return {
     MONTHS_ID, MONTHS_SHORT, DAYS_SHORT, SPP_MONTHS,
-    esc, formatRp, formatDate, getDayShort, getTodayStr,
+    esc, formatRp, formatDate, getDayShort, getTodayStr, isHoliday,
     formatBytes, terbilang, normalizeWa, waLink, initials,
     copyText, toast, compressImage, exportToExcel, qrSvg
   };

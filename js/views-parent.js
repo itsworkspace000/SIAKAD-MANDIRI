@@ -5,10 +5,17 @@
  * - Beranda bersifat Read-Only Rekap
  */
 window.ParentViews = (function () {
-  const { esc, formatRp, formatDate, SPP_MONTHS, waLink, MONTHS_ID } = window.Utils;
+  const { esc, formatRp, formatDate, SPP_MONTHS, waLink, MONTHS_ID, getTodayStr, isHoliday, getDayShort } = window.Utils;
   const { statusBadge, componentBadge, avatar, kpiCard, emptyState, receiptCard } = window.UI;
 
   const VALID_STATUS = ['Lunas', 'Lunas DSP', 'Cicilan Lunas', 'Terverifikasi', 'Sebagian'];
+  const DAY_LABELS = [
+    { key: 'Sen', full: 'Senin' },
+    { key: 'Sel', full: 'Selasa' },
+    { key: 'Rab', full: 'Rabu' },
+    { key: 'Kam', full: 'Kamis' },
+    { key: 'Jum', full: 'Jumat' }
+  ];
 
   // Portrait avatar ilustrasi SVG (fallback jika foto_url kosong)
   const PORTRAIT_FALLBACK_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`
@@ -32,8 +39,9 @@ window.ParentViews = (function () {
       DAFTAR_ULANG: { tarif_dasar: isTK ? 650000 : 750000, potongan_diskon: 0, tagihan_efektif: isTK ? 650000 : 750000, source: 'Tarif Standar' }
     };
 
+    const curMo = getTodayStr().slice(0, 7);
     const myAtt = state.data.attendance.filter(a => a.student_id === student.student_id);
-    const decAtt = myAtt.filter(a => String(a.tanggal).startsWith('2026-12'));
+    const decAtt = myAtt.filter(a => String(a.tanggal).startsWith(curMo) && !isHoliday(a.tanggal, student.jenjang, state.data.settings));
     const hadir = decAtt.filter(a => a.status_hadir === 'Hadir').length;
     const sakit = decAtt.filter(a => a.status_hadir === 'Sakit').length;
     const izin = decAtt.filter(a => a.status_hadir === 'Izin').length;
@@ -284,7 +292,7 @@ window.ParentViews = (function () {
               ${isTK ? `
               <div class="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50/40 flex items-center justify-between text-xs gap-2">
                 <span class="text-slate-500 shrink-0">Catering TK</span>
-                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[10px] truncate">${student.catering_tipe === 'PILIHAN' ? `Pilihan (${esc(student.catering_hari)})` : 'Terdaftar - Catering Wajib'}</span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[10px] truncate">${student.catering_tipe === 'PILIHAN' ? `Pilihan (${esc(student.catering_hari)})` : (student.catering_tipe === 'TIDAK' ? 'Tidak Mengikuti' : 'Wajib (Kamis)')}</span>
               </div>` : ''}
             </div>
 
@@ -319,8 +327,8 @@ window.ParentViews = (function () {
                   <h4 class="text-sm font-extrabold text-slate-900">Data Orang Tua / Wali</h4>
                   <p class="text-[11px] text-slate-400 mb-2">Data Ayah & Ibu Kandung</p>
                   ${fieldRow('Nama Ayah', student.nama_ayah, 'Pekerjaan Ayah', student.pekerjaan_ayah)}
-                  ${fieldRow('Nama Ibu (Wali)', student.nama_ibu_wali, 'Telepon / WhatsApp', `${student.no_wa} (Terverifikasi)`)}
-                  ${fieldRow('Alamat Wali', student.alamat_wali || 'Sama dengan alamat siswa', '', '')}
+                  ${fieldRow('Nama Ibu (Wali)', student.nama_ibu_wali, 'Pekerjaan Ibu', student.pekerjaan_ibu || 'Ibu Rumah Tangga')}
+                  ${fieldRow('Telepon / WhatsApp', `${student.no_wa} (Terverifikasi)`, 'Alamat Wali', student.alamat_wali || 'Sama dengan alamat siswa')}
                 </div>
 
                 <div>
@@ -339,8 +347,9 @@ window.ParentViews = (function () {
               <div class="space-y-2">
                 <h4 class="text-sm font-extrabold text-slate-900 mb-2">Detail Data Orang Tua / Wali</h4>
                 ${fieldRow('Nama Ayah', student.nama_ayah, 'Pekerjaan Ayah', student.pekerjaan_ayah)}
-                ${fieldRow('Nama Ibu / Wali', student.nama_ibu_wali, 'Telepon / WhatsApp', student.no_wa)}
-                ${fieldRow('Alamat Wali', student.alamat_wali, 'Nomor Kartu Keluarga (KK)', student.no_kk)}
+                ${fieldRow('Nama Ibu / Wali', student.nama_ibu_wali, 'Pekerjaan Ibu', student.pekerjaan_ibu || 'Ibu Rumah Tangga')}
+                ${fieldRow('Telepon / WhatsApp', student.no_wa, 'Alamat Wali', student.alamat_wali)}
+                ${fieldRow('Nomor Kartu Keluarga (KK)', student.no_kk, '', '')}
               </div>
             ` : `
               <div class="space-y-2">
@@ -348,7 +357,7 @@ window.ParentViews = (function () {
                 ${fieldRow('Tanggal Masuk Sekolah', formatDate(student.tanggal_masuk), 'Asal Sekolah Sebelumnya', student.asal_sekolah || '-')}
                 ${fieldRow('Nomor Akta Kelahiran', student.no_akta_kelahiran, 'Golongan Darah', student.golongan_darah)}
                 ${fieldRow('Catatan Alergi / Kesehatan', student.catatan_alergi, 'Kelengkapan Berkas', student.berkas_lengkap || 'Lengkap')}
-                ${isTK ? fieldRow('Kepesertaan Catering TK', student.catering_tipe === 'PILIHAN' ? `Pilihan (${student.catering_hari})` : 'Wajib (Sen–Jum)', '', '') : ''}
+                ${isTK ? fieldRow('Kepesertaan Catering TK', student.catering_tipe === 'PILIHAN' ? `Pilihan (${student.catering_hari})` : (student.catering_tipe === 'TIDAK' ? 'Tidak Mengikuti' : 'Wajib (Kamis)'), '', '') : ''}
               </div>
             `}
           </div>
@@ -359,15 +368,18 @@ window.ParentViews = (function () {
   // ==================== 3. PRESENSI & KEHADIRAN SISWA (GAMBAR 2) ====================
   function renderPresensi(student, state) {
     const m = getStudentMetrics(student, state);
-    const selMonth = state.ui.attMonth || '2026-12';
+    const curMo = getTodayStr().slice(0, 7);
+    const selMonth = state.ui.attMonth || curMo;
     const filter = state.ui.attFilter || 'ALL';
     const rate = Number(state.data.settings.catering_rate || 10000);
+    const monthKeys = [...new Set([curMo, '2026-12', '2026-11', ...m.myAtt.map(a => String(a.tanggal).slice(0, 7))])].sort().reverse();
 
-    const monthAtt = m.myAtt.filter(a => String(a.tanggal).startsWith(selMonth));
+    const monthAtt = m.myAtt.filter(a => String(a.tanggal).startsWith(selMonth) && !isHoliday(a.tanggal, student.jenjang, state.data.settings));
     const mHadir = monthAtt.filter(a => a.status_hadir === 'Hadir').length;
     const mIzin = monthAtt.filter(a => a.status_hadir === 'Izin').length;
     const mSakit = monthAtt.filter(a => a.status_hadir === 'Sakit').length;
     const mAlpa = monthAtt.filter(a => a.status_hadir === 'Alpa').length;
+    const mPct = monthAtt.length ? ((mHadir / monthAtt.length) * 100).toFixed(1) : '0.0';
 
     const filteredLog = monthAtt
       .filter(a => filter === 'ALL' || a.status_hadir === filter)
@@ -375,18 +387,10 @@ window.ParentViews = (function () {
 
     const myIzin = state.data.izinRequests.filter(i => i.student_id === student.student_id);
 
-    // Semester Ganjil donut stats (combine all attendance)
-    const semTotal = m.myAtt.length || 1;
-    const semHadir = m.myAtt.filter(a => a.status_hadir === 'Hadir').length;
-    const semIzin = m.myAtt.filter(a => a.status_hadir === 'Izin').length;
-    const semSakit = m.myAtt.filter(a => a.status_hadir === 'Sakit').length;
-    const semAlpa = m.myAtt.filter(a => a.status_hadir === 'Alpa').length;
-    const semPct = ((semHadir / semTotal) * 100).toFixed(1);
-
-    // Build calendar cells for selected month
+    // Build calendar cells for selected month (termasuk tanggal libur dari Admin)
     const [yrStr, moStr] = selMonth.split('-');
     const yr = Number(yrStr), mo = Number(moStr) - 1;
-    const firstDay = new Date(yr, mo, 1).getDay(); // 0=Sun..6=Sat
+    const firstDay = new Date(yr, mo, 1).getDay();
     const mondayOffset = (firstDay + 6) % 7;
     const daysInMonth = new Date(yr, mo + 1, 0).getDate();
     const cells = [];
@@ -394,13 +398,15 @@ window.ParentViews = (function () {
     for (let d = 1; d <= daysInMonth; d++) {
       const ds = `${selMonth}-${String(d).padStart(2, '0')}`;
       const dow = new Date(yr, mo, d).getDay();
+      const hol = isHoliday(ds, student.jenjang, state.data.settings);
       const rec = monthAtt.find(a => a.tanggal === ds);
       cells.push({
         day: d,
         dateStr: ds,
         isWeekend: dow === 0 || dow === 6,
-        status: rec ? rec.status_hadir : (dow === 0 || dow === 6 ? 'Libur' : ''),
-        ket: rec ? rec.keterangan : ''
+        holiday: hol,
+        status: hol ? 'Libur' : (rec ? rec.status_hadir : (dow === 0 || dow === 6 ? 'Libur' : '')),
+        ket: hol ? hol.keterangan : (rec ? rec.keterangan : '')
       });
     }
     const monthTitle = `${MONTHS_ID[mo]} ${yr}`;
@@ -425,8 +431,10 @@ window.ParentViews = (function () {
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div class="flex items-center gap-2">
                 <select onchange="App.setUi('attMonth', this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-white">
-                  <option value="2026-12" ${selMonth === '2026-12' ? 'selected' : ''}>Bulan: Desember 2026</option>
-                  <option value="2026-11" ${selMonth === '2026-11' ? 'selected' : ''}>Bulan: November 2026</option>
+                  ${monthKeys.map(mk => {
+                    const [y, mNum] = mk.split('-');
+                    return `<option value="${mk}" ${selMonth === mk ? 'selected' : ''}>Bulan: ${MONTHS_ID[Number(mNum) - 1]} ${y}</option>`;
+                  }).join('')}
                 </select>
               </div>
               <div class="flex flex-wrap gap-1.5">
@@ -451,6 +459,15 @@ window.ParentViews = (function () {
                 <div class="grid grid-cols-7 bg-slate-200 gap-px">
                   ${cells.map(c => {
                     if (!c) return `<div class="bg-slate-50/70 min-h-[68px]"></div>`;
+                    if (c.holiday) {
+                      return `<div class="bg-violet-50/75 min-h-[68px] p-2 flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                          <span class="text-xs font-extrabold text-violet-900">${c.day}</span>
+                          <span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[9px] font-bold">Libur</span>
+                        </div>
+                        <p class="text-[9px] font-semibold text-violet-800 leading-tight truncate" title="${esc(c.ket)}">${esc(c.ket || 'Hari Libur')}</p>
+                      </div>`;
+                    }
                     if (c.isWeekend || c.status === 'Libur') {
                       return `<div class="bg-white min-h-[68px] p-2 flex flex-col justify-between">
                         <span class="text-xs font-bold text-slate-700">${c.day}</span>
@@ -516,29 +533,29 @@ window.ParentViews = (function () {
           <!-- Right Summary & Izin Requests -->
           <div class="xl:col-span-4 space-y-5">
             <div class="card p-5 space-y-4">
-              <h3 class="text-sm font-extrabold text-slate-900">Ringkasan Kehadiran Semester Ganjil</h3>
+              <h3 class="text-sm font-extrabold text-slate-900">Ringkasan Kehadiran (${esc(monthTitle)})</h3>
               <div class="flex items-center gap-4">
                 <div class="w-24 h-24 rounded-full flex items-center justify-center shrink-0"
-                  style="background: conic-gradient(#0D9488 ${(semHadir / semTotal) * 360}deg, #F59E0B ${(semHadir / semTotal) * 360}deg ${((semHadir + semIzin) / semTotal) * 360}deg, #EA580C ${((semHadir + semIzin) / semTotal) * 360}deg ${((semHadir + semIzin + semSakit) / semTotal) * 360}deg, #E2E8F0 0deg);">
+                  style="background: conic-gradient(#0D9488 ${(mHadir / (monthAtt.length || 1)) * 360}deg, #F59E0B ${(mHadir / (monthAtt.length || 1)) * 360}deg ${((mHadir + mIzin) / (monthAtt.length || 1)) * 360}deg, #EA580C ${((mHadir + mIzin) / (monthAtt.length || 1)) * 360}deg ${((mHadir + mIzin + mSakit) / (monthAtt.length || 1)) * 360}deg, #E2E8F0 0deg);">
                   <div class="w-[70px] h-[70px] bg-white rounded-full flex flex-col items-center justify-center text-center leading-tight">
-                    <span class="text-base font-extrabold text-slate-900">${semPct}%</span>
+                    <span class="text-base font-extrabold text-slate-900">${mPct}%</span>
                     <span class="text-[9px] text-slate-500">Kehadiran</span>
                   </div>
                 </div>
                 <div class="space-y-1.5 text-xs flex-1">
-                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-teal-600"></span>Hadir</span><b>${semHadir} Hari</b></div>
-                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Izin</span><b>${semIzin} Hari</b></div>
-                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-orange-600"></span>Sakit</span><b>${semSakit} Hari</b></div>
-                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-red-600"></span>Alpa</span><b>${semAlpa} Hari</b></div>
+                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-teal-600"></span>Hadir</span><b>${mHadir} Hari</b></div>
+                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Izin</span><b>${mIzin} Hari</b></div>
+                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-orange-600"></span>Sakit</span><b>${mSakit} Hari</b></div>
+                  <div class="flex items-center justify-between"><span class="flex items-center gap-1.5 text-slate-600"><span class="w-2 h-2 rounded-full bg-red-600"></span>Alpa</span><b>${mAlpa} Hari</b></div>
                 </div>
               </div>
-              <p class="text-[11px] text-slate-500 -mt-1">${semHadir} dari ${semTotal} Hari Efektif</p>
+              <p class="text-[11px] text-slate-500 -mt-1">${mHadir} dari ${monthAtt.length} Hari Efektif (di luar tanggal libur)</p>
 
               ${m.isTK ? `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                 <p class="font-bold text-slate-800">Hubungan Catering TK</p>
-                <p class="text-slate-600">${mHadir} Hari Hadir = Potongan Catering <b>${formatRp(mHadir * rate)}</b></p>
-                <p class="text-slate-500">${mIzin + mSakit + mAlpa} Hari Tidak Hadir = <b>Rp 0 (Tidak Potong)</b></p>
+                <p class="text-slate-600">Potongan bulan ini: <b>${formatRp(m.catUsedOnly)}</b> (${Math.round(m.catUsedOnly / rate)} hari catering hadir)</p>
+                <p class="text-slate-500">Hari Sakit / Izin / Libur = <b>Rp 0 (Tidak Potong)</b></p>
               </div>` : ''}
             </div>
 
@@ -872,7 +889,25 @@ window.ParentViews = (function () {
       </div>`;
   }
 
-  // ==================== 5. CATERING TK (KHUSUS TK) ====================
+  // ==================== 5. CATERING TK (KHUSUS TK — PILIHAN ORANG TUA + KALKULATOR DEPOSIT) ====================
+  function computeCateringPlan(tipe, daysArr, weeks, rate, settings) {
+    const activeDays = tipe === 'WAJIB' ? ['Kam'] : (tipe === 'PILIHAN' ? daysArr : []);
+    if (!activeDays.length) return { scheduledDates: [], count: 0, totalCost: 0 };
+
+    const totalCalDays = weeks * 7;
+    const baseParts = getTodayStr().split('-').map(Number);
+    const start = new Date(baseParts[0], baseParts[1] - 1, baseParts[2] + 1);
+    const scheduledDates = [];
+    for (let i = 0; i < totalCalDays; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (isHoliday(ds, 'TK', settings)) continue;
+      const dShort = getDayShort(ds);
+      if (activeDays.includes(dShort)) scheduledDates.push(ds);
+    }
+    return { scheduledDates, count: scheduledDates.length, totalCost: scheduledDates.length * rate };
+  }
+
   function renderCatering(student, state) {
     if (student.jenjang !== 'TK') {
       return `<div class="card p-8">${emptyState('Menu Catering Khusus Jenjang TK', 'Layanan Catering TK tidak tersedia untuk siswa jenjang SD.', 'utensils-crossed')}</div>`;
@@ -885,6 +920,15 @@ window.ParentViews = (function () {
     const posterUrl = state.data.settings.catering_poster_url || window.MockSeed.DEFAULT_POSTER_SVG;
     const posterMonth = state.data.settings.catering_poster_month || 'Desember 2026';
 
+    const curTipe = state.ui.catDraftTipe || student.catering_tipe || 'WAJIB';
+    const curDaysRaw = state.ui.catDraftDays || (student.catering_hari ? String(student.catering_hari).split(',').map(x => x.trim()).filter(Boolean) : ['Sen', 'Rab', 'Kam']);
+    const curDays = curTipe === 'WAJIB' ? ['Kam'] : (curTipe === 'TIDAK' ? [] : curDaysRaw);
+    const weeks = Number(state.ui.catDraftWeeks || 1);
+
+    const plan = computeCateringPlan(curTipe, curDays, weeks, rate, state.data.settings);
+    const mustDeposit = Math.max(0, plan.totalCost - m.catBalance);
+    const isModified = (curTipe !== (student.catering_tipe || 'WAJIB')) || (curTipe === 'PILIHAN' && curDays.join(',') !== String(student.catering_hari || ''));
+
     return `
       <div class="space-y-5 animate-fade-in">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -893,9 +937,9 @@ window.ParentViews = (function () {
               <h2 class="text-xl font-extrabold text-slate-900">Catering Sehat Khusus TK</h2>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">KHUSUS TK</span>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Tarif <b>${formatRp(rate)}/hari hadir</b> • Sakit/Izin/Alpa otomatis <b>Rp 0</b> • Saldo lebih berlanjut ke bulan berikutnya</p>
+            <p class="text-xs text-slate-500 mt-0.5">Orang tua bebas memilih: <b>Catering Wajib (Kamis saja)</b> atau <b>Catering Pilihan (pilih hari sendiri)</b> • ${formatRp(rate)}/hadir</p>
           </div>
-          <button onclick="Modals.openCateringTopupModal('${esc(student.student_id)}')"
+          <button onclick="Modals.openCateringTopupModal('${esc(student.student_id)}', ${mustDeposit > 0 ? mustDeposit : 100000})"
             class="px-4 py-2.5 rounded-xl ${isDeficit ? 'bg-red-600 hover:bg-red-700' : 'bg-teal-600 hover:bg-teal-700'} text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm self-start sm:self-auto">
             <i data-lucide="plus-circle" class="w-4 h-4"></i> Top-Up Saldo Deposit
           </button>
@@ -910,13 +954,97 @@ window.ParentViews = (function () {
                 <p class="text-xs text-red-700 mt-0.5">Pemakaian bulan ini telah melebihi deposit masuk (${formatRp(m.catUsedOnly)} vs ${formatRp(m.catTopup)}). Mohon segera lakukan top-up minimal <b>${formatRp(Math.abs(m.catBalance))}</b>.</p>
               </div>
             </div>
-            <button onclick="Modals.openCateringTopupModal('${esc(student.student_id)}')" class="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 whitespace-nowrap">Top-Up Sekarang</button>
+            <button onclick="Modals.openCateringTopupModal('${esc(student.student_id)}', ${Math.max(Math.abs(m.catBalance), mustDeposit)})" class="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 whitespace-nowrap">Top-Up Sekarang</button>
           </div>` : ''}
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          ${kpiCard({ title: 'Tipe Kepesertaan', value: student.catering_tipe === 'PILIHAN' ? 'Catering Pilihan' : 'Catering Wajib', sub: student.catering_tipe === 'PILIHAN' ? `Jadwal: ${student.catering_hari}` : 'Aktif otomatis Senin – Jumat', icon: 'utensils', tone: 'teal' })}
+          ${kpiCard({ title: 'Kepesertaan Aktif', value: student.catering_tipe === 'PILIHAN' ? 'Catering Pilihan' : (student.catering_tipe === 'TIDAK' ? 'Tidak Mengikuti' : 'Catering Wajib'), sub: student.catering_tipe === 'PILIHAN' ? `Hari: ${student.catering_hari}` : (student.catering_tipe === 'TIDAK' ? 'Nonaktif sementara' : 'Setiap Hari Kamis'), icon: 'utensils', tone: 'teal' })}
           ${kpiCard({ title: 'Pemakaian Bulan Ini', value: formatRp(m.catUsedOnly), sub: `${Math.round(m.catUsedOnly / rate)} hari hadir × ${formatRp(rate)}`, icon: 'calculator', tone: 'blue' })}
           ${kpiCard({ title: 'Sisa Deposit Catering', value: formatRp(m.catBalance), sub: isDeficit ? 'Saldo Minus / Perlu Top-Up' : `Total Top-Up: ${formatRp(m.catTopup)}`, icon: isDeficit ? 'alert-octagon' : 'wallet', tone: isDeficit ? 'red' : 'teal', alert: isDeficit })}
+        </div>
+
+        <!-- Pengaturan Kepesertaan oleh Orang Tua & Kalkulator Tagihan Deposit -->
+        <div class="card p-5 border-teal-200 bg-gradient-to-br from-teal-50/40 via-white to-white space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Atur Kepesertaan & Hitung Deposit Catering TK</h3>
+              <p class="text-xs text-slate-500">Pilih tipe kepesertaan dan rencana minggu untuk melihat total biaya yang perlu didepositkan.</p>
+            </div>
+            ${isModified ? `<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Pilihan belum disimpan</span>` : ''}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-7 space-y-4">
+              <!-- Pilihan Tipe -->
+              <div>
+                <p class="text-[11px] font-bold text-slate-600 uppercase mb-2">1. Pilih Tipe Kepesertaan</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <button type="button" onclick="ParentViews.setCatTipe('WAJIB')" class="p-3 rounded-xl border text-left transition ${curTipe === 'WAJIB' ? 'bg-teal-600 text-white border-teal-600 shadow-sm' : 'bg-white border-slate-200 hover:border-teal-400'}">
+                    <p class="text-xs font-extrabold">Catering Wajib</p>
+                    <p class="text-[11px] mt-0.5 ${curTipe === 'WAJIB' ? 'text-teal-100' : 'text-slate-500'}">Khusus hari Kamis saja</p>
+                  </button>
+                  <button type="button" onclick="ParentViews.setCatTipe('PILIHAN')" class="p-3 rounded-xl border text-left transition ${curTipe === 'PILIHAN' ? 'bg-brand-800 text-white border-brand-800 shadow-sm' : 'bg-white border-slate-200 hover:border-brand-600'}">
+                    <p class="text-xs font-extrabold">Catering Pilihan</p>
+                    <p class="text-[11px] mt-0.5 ${curTipe === 'PILIHAN' ? 'text-blue-100' : 'text-slate-500'}">Pilih hari sesuai keinginan</p>
+                  </button>
+                  <button type="button" onclick="ParentViews.setCatTipe('TIDAK')" class="p-3 rounded-xl border text-left transition ${curTipe === 'TIDAK' ? 'bg-slate-800 text-white border-slate-800 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-400'}">
+                    <p class="text-xs font-extrabold">Tidak Ikut</p>
+                    <p class="text-[11px] mt-0.5 ${curTipe === 'TIDAK' ? 'text-slate-300' : 'text-slate-500'}">Bawa bekal dari rumah</p>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Pilihan Hari -->
+              <div>
+                <p class="text-[11px] font-bold text-slate-600 uppercase mb-2">2. ${curTipe === 'WAJIB' ? 'Hari Catering Wajib (Kamis)' : (curTipe === 'PILIHAN' ? 'Pilih Hari Catering (Bisa >1 Hari)' : 'Tidak Ada Hari Dipilih')}</p>
+                <div class="flex flex-wrap gap-2">
+                  ${DAY_LABELS.map(d => {
+                    const checked = curDays.includes(d.key);
+                    const disabled = curTipe !== 'PILIHAN';
+                    return `
+                      <button type="button" ${disabled ? 'disabled' : ''} onclick="ParentViews.toggleCatDay('${d.key}')"
+                        class="px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 ${checked ? 'bg-teal-50 border-teal-500 text-teal-800' : 'bg-white border-slate-200 text-slate-500'} ${disabled ? 'opacity-75 cursor-not-allowed' : 'hover:border-teal-400'}">
+                        <span class="w-4 h-4 rounded flex items-center justify-center text-[10px] ${checked ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-400'}">${checked ? '✓' : ''}</span>
+                        ${d.full}
+                      </button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <!-- Pilihan Durasi -->
+              <div>
+                <p class="text-[11px] font-bold text-slate-600 uppercase mb-2">3. Hitung Kebutuhan Deposit Untuk</p>
+                <div class="inline-flex gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  ${[[1, '1 Minggu'], [2, '2 Minggu'], [4, '1 Bulan (4 Minggu)']].map(([w, lbl]) => `
+                    <button type="button" onclick="App.setUi('catDraftWeeks', ${w})" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${weeks === w ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${lbl}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Box Total Tagihan / Deposit -->
+            <div class="lg:col-span-5 p-4 rounded-2xl bg-slate-900 text-white space-y-3">
+              <div class="flex items-center justify-between text-xs text-slate-300">
+                <span>Rincian Rencana (${weeks === 4 ? '1 Bulan' : `${weeks} Minggu`})</span>
+                <span class="px-2 py-0.5 rounded bg-white/10 font-bold text-teal-300">${plan.count} Hari Efektif</span>
+              </div>
+              <div class="text-xs space-y-1.5 border-y border-white/10 py-3">
+                <div class="flex justify-between"><span class="text-slate-400">Hari Terpilih</span><b class="text-right">${curDays.length ? curDays.join(', ') : 'Tidak ada'}</b></div>
+                <div class="flex justify-between"><span class="text-slate-400">Total Biaya (${plan.count} × ${formatRp(rate)})</span><b>${formatRp(plan.totalCost)}</b></div>
+                <div class="flex justify-between"><span class="text-slate-400">Saldo Deposit Saat Ini</span><b class="${m.catBalance < 0 ? 'text-red-400' : 'text-emerald-400'}">${formatRp(m.catBalance)}</b></div>
+              </div>
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-[11px] text-slate-300">Total Harus Di-Deposit</p>
+                  <p class="text-2xl font-extrabold text-teal-300">${formatRp(mustDeposit)}</p>
+                </div>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                <button type="button" onclick="ParentViews.saveCateringPref('${esc(student.student_id)}')" class="flex-1 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">Simpan Pilihan</button>
+                <button type="button" onclick="ParentViews.saveAndTopupCatering('${esc(student.student_id)}', ${mustDeposit > 0 ? mustDeposit : Math.max(plan.totalCost, rate)})" class="flex-1 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold transition">Simpan & Deposit</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -976,6 +1104,42 @@ window.ParentViews = (function () {
           </div>
         </div>
       </div>`;
+  }
+
+  function setCatTipe(tipe) {
+    App.setUi('catDraftTipe', tipe, true);
+    if (tipe === 'WAJIB') App.setUi('catDraftDays', ['Kam'], true);
+    else if (tipe === 'PILIHAN' && (!App.state.ui.catDraftDays || !App.state.ui.catDraftDays.length)) {
+      App.setUi('catDraftDays', ['Sen', 'Rab', 'Kam'], true);
+    }
+    App.navigate(App.state.route);
+  }
+
+  function toggleCatDay(dayKey) {
+    const cur = App.state.ui.catDraftDays || ['Sen', 'Rab', 'Kam'];
+    const order = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum'];
+    let next = cur.includes(dayKey) ? cur.filter(d => d !== dayKey) : [...cur, dayKey];
+    if (!next.length) next = ['Kam'];
+    next.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    App.setUi('catDraftDays', next);
+  }
+
+  async function saveCateringPref(studentId, silent = false) {
+    const st = App.state.data.students.find(x => x.student_id === studentId);
+    const tipe = App.state.ui.catDraftTipe || (st ? st.catering_tipe : 'WAJIB') || 'WAJIB';
+    const days = tipe === 'WAJIB' ? ['Kam'] : (tipe === 'TIDAK' ? [] : (App.state.ui.catDraftDays || (st && st.catering_hari ? String(st.catering_hari).split(',').map(x => x.trim()) : ['Sen', 'Rab', 'Kam'])));
+    try {
+      await API.saveCateringPreference({ student_id: studentId, catering_tipe: tipe, catering_hari: days.join(',') }, App.state.session);
+      await App.sync(true);
+      if (!silent) Utils.toast('Pilihan Catering TK berhasil disimpan!', 'success');
+    } catch (err) {
+      Utils.toast(err.message, 'error');
+    }
+  }
+
+  async function saveAndTopupCatering(studentId, amount) {
+    await saveCateringPref(studentId, true);
+    Modals.openCateringTopupModal(studentId, amount);
   }
 
   // ==================== 6. RIWAYAT & KWITANSI ====================
@@ -1056,16 +1220,20 @@ window.ParentViews = (function () {
       </div>`;
   }
 
-  // ==================== 7. BANTUAN & KONTAK SEKOLAH ====================
+  // ==================== 7. BANTUAN & KONTAK SEKOLAH (DINAMIS DARI ADMIN) ====================
   function renderBantuan(student, state) {
-    const isTK = student.jenjang === 'TK';
     const s = state.data.settings;
-    const faqs = [
-      ['Kapan batas waktu pembayaran SPP bulanan?', `Jatuh tempo SPP setiap tanggal ${s.spp_due_day || 10} bulan berjalan. Upload bukti transfer dapat dilakukan kapan saja melalui menu Pembayaran → SPP Bulanan.`],
-      ['Bagaimana cara kerja verifikasi pembayaran?', 'Setelah Anda mengunggah bukti transfer (otomatis dikompresi agar cepat), tim Tata Usaha memverifikasi dalam 1×24 jam kerja dan menerbitkan kwitansi resmi digital (KW-YYYYMMDD-XXX).'],
-      ['Apakah saldo Catering TK hangus di akhir bulan?', 'Tidak. Sisa deposit positif akan otomatis terbawa (roll-over) ke bulan berikutnya. Potongan Rp 10.000 hanya terjadi jika ananda tercatat Hadir.'],
-      ['Bagaimana cara memperbarui data Buku Induk / foto siswa?', 'Foto profil dapat diperbarui langsung dari menu Profil Siswa. Untuk perubahan nama, alamat, atau nomor WA wali, gunakan tombol Ajukan Perubahan Data ke Tata Usaha.']
-    ].filter(([q]) => isTK || !q.toLowerCase().includes('catering'));
+    const cfg = s.help_config || {};
+    const tuTitle = cfg.tu_title || 'Tata Usaha & Keuangan';
+    const tuDesc = cfg.tu_desc || 'Konfirmasi SPP, DSP, Daftar Ulang & Buku Induk';
+    const showExtra = Boolean(cfg.extra_enabled && cfg.extra_wa);
+    const defaultFaqs = [
+      { q: 'Kapan batas waktu pembayaran SPP bulanan?', a: `Jatuh tempo SPP setiap tanggal ${s.spp_due_day || 10} bulan berjalan. Upload bukti transfer dapat dilakukan kapan saja melalui menu Pembayaran → SPP Bulanan.` },
+      { q: 'Bagaimana cara kerja verifikasi pembayaran?', a: 'Setelah Anda mengunggah bukti transfer (otomatis dikompresi agar cepat), tim Tata Usaha memverifikasi dalam 1×24 jam kerja dan menerbitkan kwitansi resmi digital (KW-YYYYMMDD-XXX).' },
+      { q: 'Bagaimana cara memperbarui data Buku Induk / foto siswa?', a: 'Foto profil dapat diperbarui langsung dari menu Profil Siswa. Untuk perubahan nama, alamat, atau nomor WA wali, gunakan tombol Ajukan Perubahan Data ke Tata Usaha.' }
+    ];
+    const faqs = (Array.isArray(cfg.faqs) && cfg.faqs.length ? cfg.faqs : defaultFaqs)
+      .filter(f => student.jenjang === 'TK' || !String(f.q || '').toLowerCase().includes('catering'));
 
     return `
       <div class="space-y-5 animate-fade-in">
@@ -1074,12 +1242,12 @@ window.ParentViews = (function () {
           <p class="text-xs text-slate-500">Hubungi kami langsung melalui WhatsApp resmi sekolah.</p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-${isTK ? '3' : '2'} gap-4">
-          <a href="${waLink(s.wa_tu, `Assalamu'alaikum Tata Usaha, saya wali dari ${student.nama_lengkap} (${student.kelas}).`)}" target="_blank" rel="noopener" class="card card-hover p-5 flex items-start gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-${showExtra ? '3' : '2'} gap-4">
+          <a href="${waLink(s.wa_tu, `Assalamu'alaikum ${tuTitle}, saya wali dari ${student.nama_lengkap} (${student.kelas}).`)}" target="_blank" rel="noopener" class="card card-hover p-5 flex items-start gap-3">
             <div class="w-11 h-11 rounded-xl bg-brand-50 text-brand-800 flex items-center justify-center shrink-0"><i data-lucide="headset" class="w-5 h-5"></i></div>
             <div>
-              <p class="text-sm font-bold text-slate-900">Tata Usaha & Keuangan</p>
-              <p class="text-xs text-slate-500 mt-0.5">Konfirmasi SPP, DSP, Daftar Ulang & Buku Induk</p>
+              <p class="text-sm font-bold text-slate-900">${esc(tuTitle)}</p>
+              <p class="text-xs text-slate-500 mt-0.5">${esc(tuDesc)}</p>
               <span class="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 mt-2"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Chat WhatsApp →</span>
             </div>
           </a>
@@ -1093,12 +1261,12 @@ window.ParentViews = (function () {
             </div>
           </a>
 
-          ${isTK ? `
-          <a href="${waLink(s.wa_catering, `Assalamu'alaikum Layanan Catering TK, saya wali dari ${student.nama_lengkap} (${student.kelas}).`)}" target="_blank" rel="noopener" class="card card-hover p-5 flex items-start gap-3">
-            <div class="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0"><i data-lucide="utensils" class="w-5 h-5"></i></div>
+          ${showExtra ? `
+          <a href="${waLink(cfg.extra_wa, `Assalamu'alaikum ${cfg.extra_title || 'Admin'}, saya wali dari ${student.nama_lengkap} (${student.kelas}).`)}" target="_blank" rel="noopener" class="card card-hover p-5 flex items-start gap-3">
+            <div class="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0"><i data-lucide="phone-call" class="w-5 h-5"></i></div>
             <div>
-              <p class="text-sm font-bold text-slate-900">Layanan Catering TK</p>
-              <p class="text-xs text-slate-500 mt-0.5">Jadwal menu, info alergi & deposit makan</p>
+              <p class="text-sm font-bold text-slate-900">${esc(cfg.extra_title || 'Layanan Sekolah')}</p>
+              <p class="text-xs text-slate-500 mt-0.5">${esc(cfg.extra_desc || '')}</p>
               <span class="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 mt-2"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Chat WhatsApp →</span>
             </div>
           </a>` : ''}
@@ -1107,13 +1275,13 @@ window.ParentViews = (function () {
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div class="card p-5 lg:col-span-2 space-y-2">
             <h3 class="text-sm font-bold text-slate-900 mb-3">Pertanyaan yang Sering Diajukan (FAQ)</h3>
-            ${faqs.map(([q, a]) => `
+            ${faqs.map(f => `
               <details class="group border border-slate-200 rounded-xl overflow-hidden">
                 <summary class="px-4 py-3 text-xs font-bold text-slate-800 bg-slate-50 cursor-pointer flex items-center justify-between list-none">
-                  <span>${esc(q)}</span>
+                  <span>${esc(f.q)}</span>
                   <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition"></i>
                 </summary>
-                <div class="px-4 py-3 text-xs text-slate-600 leading-relaxed bg-white border-t border-slate-100">${esc(a)}</div>
+                <div class="px-4 py-3 text-xs text-slate-600 leading-relaxed bg-white border-t border-slate-100">${esc(f.a)}</div>
               </details>`).join('')}
           </div>
 
@@ -1124,12 +1292,16 @@ window.ParentViews = (function () {
             <div class="text-xs text-slate-600 space-y-1 pt-2 border-t border-slate-100">
               <p><b>NPSN:</b> ${esc(s.npsn)}</p>
               <p><b>Telepon:</b> ${esc(s.school_phone)}</p>
-              <p><b>Jam Layanan TU:</b> Sen–Jum, 07.30–14.30 WIB</p>
+              <p><b>Jam Layanan TU:</b> ${esc(s.operating_hours || 'Sen–Jum, 07.30–14.30 WIB')}</p>
             </div>
           </div>
         </div>
       </div>`;
   }
 
-  return { renderBeranda, renderProfil, renderPresensi, renderSpp, renderInstallmentPage, renderCatering, renderRiwayat, renderBantuan };
+  return {
+    renderBeranda, renderProfil, renderPresensi, renderSpp, renderInstallmentPage,
+    renderCatering, setCatTipe, toggleCatDay, saveCateringPref, saveAndTopupCatering,
+    renderRiwayat, renderBantuan
+  };
 })();

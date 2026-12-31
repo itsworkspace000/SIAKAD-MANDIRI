@@ -105,7 +105,24 @@ window.MockSeed = (function () {
       batch_processing: true,
       spreadsheet_id: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
       wa_tu: '6281234567890',
-      wa_catering: '6281298765432',
+      operating_hours: 'Sen–Jum, 07.30–14.30 WIB',
+      holidays: [
+        { id: 'HOL-001', tanggal: '2026-12-25', keterangan: 'Hari Raya Natal', jenjang: 'SEMUA' }
+      ],
+      help_config: {
+        tu_title: 'Tata Usaha & Keuangan',
+        tu_desc: 'Konfirmasi SPP, DSP, Daftar Ulang & Buku Induk',
+        extra_enabled: false,
+        extra_title: 'Layanan Informasi & PPDB',
+        extra_desc: 'Informasi pendaftaran & layanan umum sekolah',
+        extra_wa: '6281234567890',
+        faqs: [
+          { q: 'Kapan batas waktu pembayaran SPP bulanan?', a: 'Jatuh tempo SPP setiap tanggal 10 bulan berjalan. Upload bukti transfer dapat dilakukan kapan saja melalui menu Pembayaran → SPP Bulanan.' },
+          { q: 'Bagaimana cara kerja verifikasi pembayaran?', a: 'Setelah Anda mengunggah bukti transfer (otomatis dikompresi agar cepat), tim Tata Usaha memverifikasi dalam 1×24 jam kerja dan menerbitkan kwitansi resmi digital (KW-YYYYMMDD-XXX).' },
+          { q: 'Bagaimana aturan Catering Wajib & Catering Pilihan?', a: 'Catering Wajib berlaku setiap hari Kamis saja (Rp 10.000/hadir). Untuk hari lainnya, orang tua dapat memilih Catering Pilihan sesuai hari yang diinginkan (misal Senin, Rabu, Kamis). Sisa deposit positif berlanjut ke bulan berikutnya.' },
+          { q: 'Bagaimana cara memperbarui data Buku Induk / foto siswa?', a: 'Foto profil dapat diperbarui langsung dari menu Profil Siswa. Untuk perubahan nama, alamat, atau nomor WA wali, gunakan tombol Ajukan Perubahan Data ke Tata Usaha.' }
+        ]
+      },
       catering_poster_url: DEFAULT_POSTER_SVG,
       catering_poster_month: 'Desember 2026',
       bank_accounts: [
@@ -210,6 +227,7 @@ window.MockSeed = (function () {
           nama_ayah: `${DAD_FIRST[globalIdx % DAD_FIRST.length]} ${LAST_M[(globalIdx * 2) % LAST_M.length]}`,
           pekerjaan_ayah: JOBS[globalIdx % JOBS.length],
           nama_ibu_wali: `Ibu ${MOM_FIRST[globalIdx % MOM_FIRST.length]}`,
+          pekerjaan_ibu: ['Ibu Rumah Tangga', 'Guru', 'Wiraswasta', 'Karyawan Swasta', 'PNS'][globalIdx % 5],
           no_wa: `62812888${String(1000 + globalIdx)}`,
           alamat_wali: `${STREETS[globalIdx % STREETS.length]} No. ${(globalIdx % 45) + 1}, Bandung`,
           no_akta_kelahiran: `AK-${birthYear}-${idNum}`,
@@ -217,7 +235,7 @@ window.MockSeed = (function () {
           asal_sekolah: spec.jenjang === 'TK' ? '-' : 'TK Mandiri',
           catatan_alergi: globalIdx % 11 === 0 ? 'Alergi udang / seafood' : 'Tidak ada alergi',
           catering_tipe: spec.jenjang === 'TK' ? (isPilihan ? 'PILIHAN' : 'WAJIB') : 'TIDAK',
-          catering_hari: isPilihan ? 'Sen,Rab,Jum' : '',
+          catering_hari: spec.jenjang === 'TK' ? (isPilihan ? 'Sen,Rab,Kam' : 'Kam') : '',
           kode_diskon: kodeDiskon,
           custom_slot: customSlot,
           spp_custom: '',
@@ -244,10 +262,11 @@ window.MockSeed = (function () {
       sTkDemo.tanggal_masuk = '2026-07-15';
       sTkDemo.wali_kelas = 'Ibu Sri Wahyuni, S.Pd.';
       sTkDemo.nama_ibu_wali = 'Ibu Aminah';
+      sTkDemo.pekerjaan_ibu = 'Ibu Rumah Tangga';
       sTkDemo.nama_ayah = 'Rachmat Hidayat';
       sTkDemo.pekerjaan_ayah = 'Karyawan Swasta';
-      sTkDemo.catering_tipe = 'WAJIB';
-      sTkDemo.catering_hari = '';
+      sTkDemo.catering_tipe = 'PILIHAN';
+      sTkDemo.catering_hari = 'Sen,Rab,Kam';
       sTkDemo.catatan_alergi = 'Tidak ada alergi (Catering: Bebas)';
       sTkDemo.berkas_lengkap = 'Lengkap';
     }
@@ -325,18 +344,20 @@ window.MockSeed = (function () {
     tkStudents.forEach((st, idx) => {
       const hadirDays = attendance.filter(a => a.student_id === st.student_id && a.tanggal.startsWith('2026-12') && a.status_hadir === 'Hadir');
       const eligibleDays = hadirDays.filter(a => {
-        if (st.catering_tipe === 'WAJIB') return true;
+        if (window.Utils.isHoliday(a.tanggal, 'TK', settings)) return false;
         const dShort = window.Utils.getDayShort(a.tanggal);
-        return String(st.catering_hari || '').split(',').includes(dShort);
+        if (st.catering_tipe === 'WAJIB') return dShort === 'Kam'; // Wajib khusus hari Kamis
+        if (st.catering_tipe === 'PILIHAN') return String(st.catering_hari || '').split(',').map(x => x.trim()).includes(dShort);
+        return false;
       });
       const totalUsed = eligibleDays.length * 10000;
 
       // Top-up awal
-      let topupAmt = 250000;
-      if (st.student_id === 'SIS-031') topupAmt = 150000; // 18 hari hadir = 180.000 -> DEFISIT -30.000
-      else if (deficitSet.has(st.student_id)) topupAmt = Math.max(80000, totalUsed - ((idx % 3) + 2) * 10000);
-      else if (idx % 4 === 0) topupAmt = 300000;
-      else if (idx % 3 === 0) topupAmt = 200000;
+      let topupAmt = 120000;
+      if (st.student_id === 'SIS-031') topupAmt = 100000; // 13 hari (Sen,Rab,Kam) = 130.000 -> DEFISIT -30.000
+      else if (deficitSet.has(st.student_id)) topupAmt = Math.max(20000, totalUsed - 20000);
+      else if (idx % 4 === 0) topupAmt = 200000;
+      else if (idx % 3 === 0) topupAmt = 150000;
 
       cateringTx.push({
         tx_id: `CAT-TOP-${String(catSeq).padStart(4, '0')}`,
