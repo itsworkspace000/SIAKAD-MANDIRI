@@ -109,6 +109,10 @@ window.MockSeed = (function () {
       holidays: [
         { id: 'HOL-001', tanggal: '2026-12-25', keterangan: 'Hari Raya Natal', jenjang: 'SEMUA' }
       ],
+      catering_monthly_quota: {
+        '2026-12': 22,
+        '2027-01': 20
+      },
       help_config: {
         tu_title: 'Tata Usaha & Keuangan',
         tu_desc: 'Konfirmasi SPP, DSP, Daftar Ulang & Buku Induk',
@@ -232,6 +236,8 @@ window.MockSeed = (function () {
           alamat_wali: `${STREETS[globalIdx % STREETS.length]} No. ${(globalIdx % 45) + 1}, Bandung`,
           no_akta_kelahiran: `AK-${birthYear}-${idNum}`,
           no_kk: `320401202600${idNum}`,
+          dok_kk_url: '',
+          dok_akta_url: '',
           asal_sekolah: spec.jenjang === 'TK' ? '-' : 'TK Mandiri',
           catatan_alergi: globalIdx % 11 === 0 ? 'Alergi udang / seafood' : 'Tidak ada alergi',
           catering_tipe: spec.jenjang === 'TK' ? (isPilihan ? 'PILIHAN' : 'WAJIB') : 'TIDAK',
