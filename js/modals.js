@@ -92,19 +92,11 @@ window.Modals = (function () {
               ${SPP_MONTHS.map(m => `<option value="${m.key}" ${m.key === periode ? 'selected' : ''}>${m.label}</option>`).join('')}
             </select>
           </div>` : `
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="text-[11px] font-bold text-slate-600 block mb-1">${jenis === 'DSP' ? 'Cicilan Ke-' : 'Tahap'}</label>
-              <select name="cicilan_ke" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
-                <option value="1" ${Number(stageNum) === 1 ? 'selected' : ''}>${jenis === 'DSP' ? 'Cicilan 1' : 'Tahap 1 - Berkas & Kegiatan'}</option>
-                <option value="2" ${Number(stageNum) === 2 ? 'selected' : ''}>${jenis === 'DSP' ? 'Cicilan 2' : 'Tahap 2 - Seragam & Buku'}</option>
-                ${jenis === 'DSP' ? `<option value="3" ${Number(stageNum) === 3 ? 'selected' : ''}>Cicilan 3 (Pelunasan)</option>` : ''}
-              </select>
-            </div>
-            <div>
-              <label class="text-[11px] font-bold text-slate-600 block mb-1">Tahun Ajaran</label>
-              <input name="periode" value="TA ${esc(App.state.data.settings.academic_year)}" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50" />
-            </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-1">Tahun Ajaran</label>
+            <input name="periode" value="TA ${esc(App.state.data.settings.academic_year)}" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 font-semibold" />
+            <input type="hidden" name="cicilan_ke" value="" />
+            <p class="text-[10px] text-slate-500 mt-1">Nominal bebas — dapat dibayar lunas sekaligus maupun dicicil sesuai kemampuan.</p>
           </div>`}
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -148,7 +140,8 @@ window.Modals = (function () {
         buktiUrl = up.fileUrl;
       }
       const cicilan = fd.get('cicilan_ke') || '';
-      const tahapLabel = jenis === 'DSP' ? `Cicilan ${cicilan}` : (jenis === 'DAFTAR_ULANG' ? (cicilan === '2' ? 'Tahap 2 - Seragam & Buku' : 'Tahap 1 - Berkas & Kegiatan') : '');
+      const priorCount = (App.state.data.payments || []).filter(p => p.student_id === studentId && p.jenis === jenis).length;
+      const tahapLabel = jenis === 'SPP' ? '' : `Pembayaran Ke-${priorCount + 1}`;
       const tglBayar = fd.get('tanggal_bayar') || getTodayStr();
       await API.submitPayment({
         student_id: studentId,
@@ -403,14 +396,15 @@ window.Modals = (function () {
   }
 
   // ==================== 3. PENGAJUAN IZIN / SAKIT ====================
-  function openIzinModal(studentId) {
+  function openIzinModal(studentId, defaultDate = '') {
     uploadedFileState = null;
+    const dVal = defaultDate || getTodayStr();
     show('Ajukan Izin / Sakit Siswa', `
       <form onsubmit="Modals.submitIzinForm(event, '${esc(studentId)}')" class="space-y-4">
         <div class="grid grid-cols-3 gap-3">
           <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Jenis</label><select name="tipe" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"><option value="Sakit">Sakit</option><option value="Izin">Izin</option></select></div>
-          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Mulai Tanggal</label><input name="tanggal_mulai" type="date" required value="${getTodayStr()}" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs" /></div>
-          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Sampai Tanggal</label><input name="tanggal_selesai" type="date" required value="${getTodayStr()}" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs" /></div>
+          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Mulai Tanggal</label><input name="tanggal_mulai" type="date" required value="${dVal}" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs" /></div>
+          <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Sampai Tanggal</label><input name="tanggal_selesai" type="date" required value="${dVal}" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs" /></div>
         </div>
         <div><label class="text-[11px] font-bold text-slate-600 block mb-1">Alasan / Keterangan</label><textarea name="alasan" required rows="3" placeholder="Tuliskan keterangan kondisi siswa..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"></textarea></div>
         ${fileUploadHtml('Lampiran Surat Dokter / Izin (opsional)')}
@@ -963,11 +957,8 @@ window.Modals = (function () {
           </div>
         </div>
 
-        <div id="acc-kelas-wrap" style="display:${role === 'GURU' ? 'block' : 'none'}" class="p-3 rounded-xl bg-teal-50 border border-teal-200">
-          <label class="font-bold text-teal-900 block mb-1">Pilih Kelas yang Diampu (Wali Kelas) *</label>
-          <select name="kelas_ampu" class="w-full px-3 py-2 rounded-lg border border-teal-300 bg-white font-semibold">
-            ${classes.map(c => `<option value="${esc(c.nama_kelas)}" ${u.kelas_ampu === c.nama_kelas ? 'selected' : ''}>${esc(c.jenjang)} • ${esc(c.nama_kelas)}</option>`).join('')}
-          </select>
+        <div id="acc-kelas-wrap" style="display:${role === 'GURU' ? 'block' : 'none'}" class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-[11px]">
+          Penentuan <b>kelas yang diampu</b> oleh Wali Kelas dilakukan di tab <b>Manajemen Kelas</b> (otomatis terhubung dengan akun guru ini).
         </div>
 
         <div id="acc-kesiswaan-info" style="display:${role === 'KESISWAAN' ? 'block' : 'none'}" class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-medium">
@@ -984,10 +975,10 @@ window.Modals = (function () {
 
         <div class="grid grid-cols-2 gap-3">
           <div><label class="font-bold text-slate-600 block mb-1">Username *</label><input id="acc-username" name="username" required value="${esc(u.username || '')}" placeholder="tanpa spasi, huruf kecil" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
-          <div><label class="font-bold text-slate-600 block mb-1">${userId ? 'Password Baru (kosongkan jika tetap)' : 'Password *'}</label><input id="acc-password" name="password" ${userId ? '' : 'required'} value="${userId ? '' : 'mandiri123'}" placeholder="Minimal 6 karakter" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">${userId ? 'Password Baru (kosongkan jika tetap)' : 'Password (min. 3 karakter) *'}</label><input id="acc-password" name="password" ${userId ? '' : 'required'} minlength="3" value="${userId ? '' : '123'}" placeholder="Minimal 3 karakter (default: 123)" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="font-bold text-slate-600 block mb-1">Nama Tampilan *</label><input id="acc-nama" name="nama" required value="${esc(u.nama || '')}" placeholder="Nama Guru / Wali" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Nama Lengkap *</label><input id="acc-nama" name="nama" required value="${esc(u.nama || '')}" placeholder="Nama Lengkap" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold" /></div>
           <div><label class="font-bold text-slate-600 block mb-1">No. WhatsApp</label><input id="acc-wa" name="no_wa" value="${esc(u.no_wa || '')}" placeholder="62812..." class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
@@ -1017,7 +1008,7 @@ window.Modals = (function () {
     const waEl = document.getElementById('acc-wa');
     if (unEl && !unEl.value) unEl.value = creds.username;
     if (pwEl) pwEl.value = creds.password;
-    if (nmEl && !nmEl.value) nmEl.value = st.nama_ibu_wali || ('Wali ' + st.nama_lengkap);
+    if (nmEl) nmEl.value = st.nama_lengkap || '';
     if (waEl && !waEl.value) waEl.value = st.no_wa || '';
   }
 
@@ -1211,6 +1202,123 @@ window.Modals = (function () {
     } catch (err) { Utils.toast(err.message, 'error'); }
   }
 
+  // ==================== 11. GENDER BREAKDOWN MODAL (KELAS / JENJANG / ANGKATAN) ====================
+  function openGenderBreakdownModal(tab = 'kelas') {
+    const all = (App.state.data.students || []).filter(s => s.status === 'Aktif');
+    const makeRows = (keyFn) => {
+      const map = {};
+      all.forEach(s => {
+        const k = keyFn(s) || 'Tidak Diketahui';
+        if (!map[k]) map[k] = { key: k, L: 0, P: 0 };
+        if (s.jenis_kelamin === 'L') map[k].L++;
+        else map[k].P++;
+      });
+      return Object.values(map).sort((a, b) => a.key.localeCompare(b.key));
+    };
+    const rows = tab === 'jenjang'
+      ? makeRows(s => s.jenjang)
+      : (tab === 'angkatan' ? makeRows(s => s.tahun_ajaran || (s.tanggal_masuk ? String(s.tanggal_masuk).slice(0, 4) : 'Lainnya')) : makeRows(s => s.kelas));
+    const totalL = all.filter(s => s.jenis_kelamin === 'L').length;
+    const totalP = all.filter(s => s.jenis_kelamin === 'P').length;
+
+    show('Rincian Siswa Laki-laki & Perempuan', `
+      <div class="space-y-4 text-xs">
+        <div class="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit">
+          <button onclick="Modals.openGenderBreakdownModal('kelas')" class="px-3.5 py-1.5 rounded-lg font-bold ${tab === 'kelas' ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600'}">Per Kelas</button>
+          <button onclick="Modals.openGenderBreakdownModal('jenjang')" class="px-3.5 py-1.5 rounded-lg font-bold ${tab === 'jenjang' ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600'}">Per Jenjang</button>
+          <button onclick="Modals.openGenderBreakdownModal('angkatan')" class="px-3.5 py-1.5 rounded-lg font-bold ${tab === 'angkatan' ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600'}">Per Angkatan</button>
+        </div>
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <table class="data-table">
+            <thead><tr><th>${tab === 'jenjang' ? 'Jenjang' : (tab === 'angkatan' ? 'Angkatan / TA' : 'Kelas')}</th><th class="text-right text-blue-700">Laki-laki (L)</th><th class="text-right text-pink-700">Perempuan (P)</th><th class="text-right">Total</th></tr></thead>
+            <tbody>
+              ${rows.map(r => `<tr>
+                <td class="font-bold text-slate-800">${esc(r.key)}</td>
+                <td class="text-right font-bold text-blue-700">${r.L}</td>
+                <td class="text-right font-bold text-pink-700">${r.P}</td>
+                <td class="text-right font-extrabold text-slate-900">${r.L + r.P}</td>
+              </tr>`).join('')}
+              <tr class="bg-slate-50 font-extrabold">
+                <td>TOTAL KESELURUHAN</td>
+                <td class="text-right text-blue-800">${totalL}</td>
+                <td class="text-right text-pink-800">${totalP}</td>
+                <td class="text-right text-slate-900">${totalL + totalP}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>`, 'max-w-xl');
+  }
+
+  // ==================== 12. FORM AJUKAN PERUBAHAN DATA (ORANG TUA -> WA TU) ====================
+  function openDataChangeModal(studentId) {
+    const s = App.state.data.students.find(x => x.student_id === studentId);
+    if (!s) return;
+    show('Ajukan Perubahan Data Buku Induk', `
+      <form onsubmit="Modals.submitDataChangeForm(event, '${esc(studentId)}')" class="space-y-3.5 text-xs">
+        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-brand-900">
+          Silakan ubah data yang perlu diperbaiki. Setelah dikirim, ajuan akan tercatat dengan status <b>Dalam Proses</b> dan Anda dapat langsung mengirim ringkasannya ke <b>WhatsApp TU</b>.
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label class="font-bold text-slate-600 block mb-1">Nama Lengkap</label><input name="nama_lengkap" value="${esc(s.nama_lengkap || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Nama Panggilan</label><input name="nama_panggilan" value="${esc(s.nama_panggilan || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Tempat, Tanggal Lahir</label><input name="ttl" value="${esc(s.ttl || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Agama</label><input name="agama" value="${esc(s.agama || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div class="sm:col-span-2"><label class="font-bold text-slate-600 block mb-1">Alamat Rumah</label><input name="alamat" value="${esc(s.alamat || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Nama Ayah</label><input name="nama_ayah" value="${esc(s.nama_ayah || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Pekerjaan Ayah</label><input name="pekerjaan_ayah" value="${esc(s.pekerjaan_ayah || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Nama Ibu / Wali</label><input name="nama_ibu_wali" value="${esc(s.nama_ibu_wali || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Pekerjaan Ibu</label><input name="pekerjaan_ibu" value="${esc(s.pekerjaan_ibu || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">No. WhatsApp Wali</label><input name="no_wa" value="${esc(s.no_wa || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono" /></div>
+          <div><label class="font-bold text-slate-600 block mb-1">Catatan Alergi / Kesehatan</label><input name="catatan_alergi" value="${esc(s.catatan_alergi || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="font-bold text-slate-600 block mb-1">Catatan Tambahan untuk TU</label><input name="catatan" placeholder="Misal: Penyesuaian sesuai KK terbaru" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="Modals.close()" class="px-4 py-2 rounded-xl border font-semibold">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-800 text-white font-bold">Simpan &amp; Ajukan ke WA TU</button>
+        </div>
+      </form>`, 'max-w-2xl');
+  }
+
+  async function submitDataChangeForm(e, studentId) {
+    e.preventDefault();
+    const s = App.state.data.students.find(x => x.student_id === studentId);
+    if (!s) return;
+    const fd = new FormData(e.target);
+    const labels = {
+      nama_lengkap: 'Nama Lengkap', nama_panggilan: 'Nama Panggilan', ttl: 'TTL', agama: 'Agama',
+      alamat: 'Alamat', nama_ayah: 'Nama Ayah', pekerjaan_ayah: 'Pekerjaan Ayah',
+      nama_ibu_wali: 'Nama Ibu', pekerjaan_ibu: 'Pekerjaan Ibu', no_wa: 'No. WA', catatan_alergi: 'Catatan Alergi'
+    };
+    const changes = [];
+    const proposed = {};
+    Object.keys(labels).forEach(k => {
+      const nv = String(fd.get(k) || '').trim();
+      const ov = String(s[k] || '').trim();
+      if (nv && nv !== ov) {
+        changes.push({ field: k, label: labels[k], oldVal: ov, newVal: nv });
+        proposed[k] = nv;
+      }
+    });
+    const catatan = String(fd.get('catatan') || '').trim();
+    if (!changes.length && !catatan) {
+      Utils.toast('Belum ada perubahan data yang diubah.', 'warning');
+      return;
+    }
+    try {
+      await API.submitDataChangeRequest({ student_id: studentId, changes, proposed_data: proposed, catatan }, App.state.session);
+      const msgLines = changes.map(c => `- ${c.label}: ${c.oldVal || '-'} -> ${c.newVal}`).join('\n');
+      const waMsg = `Assalamu'alaikum Tata Usaha, saya orang tua dari ${s.nama_lengkap} (${s.kelas}) mengajukan perubahan data Buku Induk:\n${msgLines}${catatan ? `\nCatatan: ${catatan}` : ''}`;
+      const waUrl = waLink(App.state.data.settings.wa_tu, waMsg);
+      close();
+      await App.sync(true);
+      Utils.toast('Ajuan disimpan! Membuka WhatsApp TU...', 'success');
+      window.open(waUrl, '_blank', 'noopener');
+    } catch (err) {
+      Utils.toast(err.message, 'error');
+    }
+  }
+
   return {
     show, close, previewCompressedFile,
     openPaymentModal, submitPaymentForm,
@@ -1226,6 +1334,7 @@ window.Modals = (function () {
     openClassModal, onSelectWaliGuru, submitClassForm,
     openDiskonModal, submitDiskonForm,
     openReceiptModal, printReceipt, openImageModal,
+    openGenderBreakdownModal, openDataChangeModal, submitDataChangeForm,
     handleProfilePhoto, handlePosterUpload
   };
 })();
