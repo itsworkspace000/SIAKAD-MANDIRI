@@ -109,6 +109,9 @@ window.MockSeed = (function () {
       holidays: [
         { id: 'HOL-001', tanggal: '2026-12-25', keterangan: 'Hari Raya Natal', jenjang: 'SEMUA' }
       ],
+      school_events: [
+        { id: 'EVT-001', tanggal: '2026-12-18', nama: 'Market Day & Pentas Seni Akhir Semester', jenjang: 'SEMUA' }
+      ],
       catering_monthly_quota: {
         '2026-12': 22,
         '2027-01': 20
@@ -717,6 +720,7 @@ window.MockSeed = (function () {
       cateringTx,
       payments,
       izinRequests,
+      dataChangeRequests: [],
       auditLogs,
       receiptSeq: 500
     };
