@@ -2,7 +2,7 @@
  * SIAKAD MANDIRI — Portal Admin / Tata Usaha & Guru Views
  */
 window.AdminViews = (function () {
-  const { esc, formatRp, formatDate, waLink, getTodayStr, SPP_MONTHS, isHoliday } = window.Utils;
+  const { esc, formatRp, formatDate, waLink, getTodayStr, SPP_MONTHS, isHoliday, ID_NATIONAL_HOLIDAYS, countEffectiveWorkDays } = window.Utils;
   const { statusBadge, jenjangBadge, componentBadge, avatar, kpiCard, emptyState } = window.UI;
 
   const VALID_STATUS = ['Lunas', 'Lunas DSP', 'Cicilan Lunas', 'Terverifikasi', 'Sebagian'];
@@ -299,11 +299,16 @@ window.AdminViews = (function () {
     const all = state.data.students || [];
     const tkCount = all.filter(s => s.jenjang === 'TK').length;
     const sdCount = all.filter(s => s.jenjang === 'SD').length;
-    const incomplete = all.filter(s => s.berkas_lengkap === 'Perlu Revisi').length;
+    const maleCount = all.filter(s => s.jenis_kelamin === 'L').length;
+    const femaleCount = all.filter(s => s.jenis_kelamin === 'P').length;
+    // Sinkronkan KPI Berkas Belum Lengkap dengan pengumpulan dokumen (Foto, KK, Akta)
+    const incomplete = all.filter(s => !(s.foto_url && s.dok_kk_url && s.dok_akta_url)).length;
     const masterClasses = (state.data.classes || []).filter(c => fJenjang === 'ALL' || c.jenjang === fJenjang).map(c => c.nama_kelas);
     const studentClasses = all.filter(s => fJenjang === 'ALL' || s.jenjang === fJenjang).map(s => s.kelas);
     const classes = [...new Set([...masterClasses, ...studentClasses])];
     const isAdmin = state.session.user.role === 'ADMIN';
+    const selectedIds = Array.isArray(state.ui.selectedStudents) ? state.ui.selectedStudents : [];
+    const pendingChanges = (state.data.dataChangeRequests || []).filter(r => r.status === 'Dalam Proses');
 
     const filtered = all.filter(s => {
       if (fJenjang !== 'ALL' && s.jenjang !== fJenjang) return false;
@@ -339,27 +344,65 @@ window.AdminViews = (function () {
         </div>
 
         <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          ${kpiCard({ title: 'Total Siswa Aktif', value: `${all.length}`, sub: 'Terdaftar di Buku Induk', icon: 'users', tone: 'navy' })}
-          ${kpiCard({ title: 'Siswa TK', value: `${tkCount}`, sub: 'TK-A (Pelangi) & TK-B (Bintang)', icon: 'smile', tone: 'teal' })}
-          ${kpiCard({ title: 'Siswa SD', value: `${sdCount}`, sub: 'Kelas SD-1 s.d. SD-6', icon: 'book-open', tone: 'blue' })}
-          ${kpiCard({ title: 'Berkas Belum Lengkap', value: `${incomplete}`, sub: 'Perlu tindak lanjut TU', icon: 'file-warning', tone: incomplete ? 'amber' : 'teal' })}
+          ${kpiCard({ title: 'Total Siswa Aktif', value: `${all.length}`, sub: `TK: ${tkCount} • SD: ${sdCount}`, icon: 'users', tone: 'navy' })}
+          ${kpiCard({ title: 'Laki-laki / Perempuan', value: `${maleCount} L • ${femaleCount} P`, sub: 'Klik untuk rincian kelas/jenjang/angkatan', icon: 'pie-chart', tone: 'blue', onClick: "Modals.openGenderBreakdownModal()" })}
+          ${kpiCard({ title: 'Siswa TK / SD', value: `${tkCount} / ${sdCount}`, sub: 'Total rombel terdaftar', icon: 'school', tone: 'teal' })}
+          ${kpiCard({ title: 'Dokumen Belum Lengkap', value: `${incomplete}`, sub: 'Foto / KK / Akta belum lengkap', icon: 'file-warning', tone: incomplete ? 'amber' : 'teal' })}
         </div>
 
-        <div class="card p-4 flex flex-col md:flex-row gap-3">
-          <div class="relative flex-1">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input type="text" data-focus-key="siswaSearch" value="${esc(state.ui.siswaSearch || '')}" oninput="App.setUi('siswaSearch', this.value, true); App.setUi('siswaPage', 1)" placeholder="Cari nama, NISN, NIS, atau orang tua..."
-              class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-600/30 focus:border-brand-600" />
+        ${isAdmin && pendingChanges.length ? `
+        <div class="card p-4 border-amber-200 bg-amber-50/70 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-extrabold text-amber-900 flex items-center gap-1.5"><i data-lucide="bell-ring" class="w-4 h-4"></i> Ajuan Perubahan Data dari Orang Tua (${pendingChanges.length})</p>
           </div>
-          <select onchange="App.setUi('siswaJenjang', this.value, false); App.setUi('siswaKelas', 'ALL', false); App.setUi('siswaPage', 1)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white">
-            <option value="ALL" ${fJenjang === 'ALL' ? 'selected' : ''}>Semua Jenjang (TK & SD)</option>
-            <option value="TK" ${fJenjang === 'TK' ? 'selected' : ''}>Jenjang TK</option>
-            <option value="SD" ${fJenjang === 'SD' ? 'selected' : ''}>Jenjang SD</option>
-          </select>
-          <select onchange="App.setUi('siswaKelas', this.value, false); App.setUi('siswaPage', 1)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white">
-            <option value="ALL">Semua Kelas</option>
-            ${classes.map(c => `<option value="${esc(c)}" ${fKelas === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-          </select>
+          <div class="space-y-2 max-h-48 overflow-y-auto">
+            ${pendingChanges.map(r => {
+              const stObj = all.find(x => x.student_id === r.student_id);
+              return `<div class="p-2.5 rounded-xl bg-white border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div>
+                  <p class="font-bold text-slate-900">${esc(stObj ? stObj.nama_lengkap : r.student_id)} <span class="text-slate-400 font-normal">(${esc(stObj ? stObj.kelas : '-')})</span></p>
+                  <p class="text-[11px] text-slate-600">${(r.changes || []).map(ch => `<b>${esc(ch.label)}</b>: ${esc(ch.oldVal || '-')} → <span class="text-brand-800 font-semibold">${esc(ch.newVal)}</span>`).join(' • ') || esc(r.catatan || 'Perubahan data')}</p>
+                </div>
+                <div class="flex gap-1.5 shrink-0">
+                  <button onclick="AdminViews.approveDataChange('${esc(r.req_id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700">Terapkan & Selesai</button>
+                  <button onclick="AdminViews.removeDataChange('${esc(r.req_id)}')" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-[11px] font-semibold hover:bg-red-100">Hapus</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>` : ''}
+
+        <div class="card p-4 flex flex-col gap-3">
+          <div class="flex flex-col md:flex-row gap-3">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" data-focus-key="siswaSearch" value="${esc(state.ui.siswaSearch || '')}" oninput="App.setUi('siswaSearch', this.value, true); App.setUi('siswaPage', 1)" placeholder="Cari nama, NISN, NIS, atau orang tua..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-600/30 focus:border-brand-600" />
+            </div>
+            <select onchange="App.setUi('siswaJenjang', this.value, false); App.setUi('siswaKelas', 'ALL', false); App.setUi('siswaPage', 1)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white">
+              <option value="ALL" ${fJenjang === 'ALL' ? 'selected' : ''}>Semua Jenjang (TK & SD)</option>
+              <option value="TK" ${fJenjang === 'TK' ? 'selected' : ''}>Jenjang TK</option>
+              <option value="SD" ${fJenjang === 'SD' ? 'selected' : ''}>Jenjang SD</option>
+            </select>
+            <select onchange="App.setUi('siswaKelas', this.value, false); App.setUi('siswaPage', 1)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white">
+              <option value="ALL">Semua Kelas</option>
+              ${classes.map(c => `<option value="${esc(c)}" ${fKelas === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+            </select>
+          </div>
+          ${isAdmin ? `
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-500">Terpilih: <b class="text-slate-800">${selectedIds.length}</b> siswa</span>
+              ${selectedIds.length ? `<button onclick="AdminViews.deleteSelectedStudents()" class="px-3 py-1 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition">Hapus Pilihan (${selectedIds.length})</button><button onclick="App.setUi('selectedStudents', [])" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold">Batal Pilih</button>` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="del-class-select" class="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs">
+                <option value="">-- Hapus Per Kelas --</option>
+                ${classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+              </select>
+              <button onclick="AdminViews.deleteStudentsInClass()" class="px-3 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold hover:bg-red-100">Hapus Kelas</button>
+            </div>
+          </div>` : ''}
         </div>
 
         <div class="card overflow-hidden">
@@ -367,14 +410,12 @@ window.AdminViews = (function () {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>NISN / NIS</th>
-                  <th>Nama Siswa</th>
-                  <th>Jenjang / Kelas</th>
-                  <th>Orang Tua / Wali</th>
-                  <th>WhatsApp</th>
+                  ${isAdmin ? `<th class="w-8"><input type="checkbox" onchange="AdminViews.toggleAllStudents(this.checked, [${slice.map(x => `'${esc(x.student_id)}'`).join(',')}])" ${slice.length && slice.every(x => selectedIds.includes(x.student_id)) ? 'checked' : ''} class="w-3.5 h-3.5 accent-brand-800" /></th>` : ''}
+                  <th>Data Pribadi (NISN / Nama / TTL)</th>
+                  <th>Jenjang / Kelas & Status</th>
+                  <th>Data Orang Tua (Ayah / Ibu / Pekerjaan / WA)</th>
+                  <th>Tgl Masuk</th>
                   <th>Dokumen (Foto/KK/Akta)</th>
-                  <th>Tarif / Diskon</th>
-                  <th>Status</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
@@ -383,40 +424,40 @@ window.AdminViews = (function () {
                   const hasFoto = Boolean(s.foto_url);
                   const hasKk = Boolean(s.dok_kk_url);
                   const hasAkta = Boolean(s.dok_akta_url);
+                  const docComplete = hasFoto && hasKk && hasAkta;
                   const docBadge = (ok, label, url) => ok
                     ? `<button onclick="Modals.openImageModal('${esc(url)}','${label} — ${esc(s.nama_lengkap)}')" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold hover:bg-emerald-100">${label} ✓</button>`
-                    : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px] font-semibold">${label}</span>`;
+                    : `<span class="px-1.5 py-0.5 rounded bg-red-50 text-red-500 border border-red-100 text-[10px] font-semibold">${label} ✗</span>`;
                   return `
-                  <tr>
-                    <td class="font-mono text-[11px]"><div class="font-bold text-slate-800">${esc(s.nisn)}</div><div class="text-slate-400">${esc(s.nis || '-')}</div></td>
+                  <tr class="${selectedIds.includes(s.student_id) ? 'bg-blue-50/60' : ''}">
+                    ${isAdmin ? `<td><input type="checkbox" onchange="AdminViews.toggleSelectStudent('${esc(s.student_id)}', this.checked)" ${selectedIds.includes(s.student_id) ? 'checked' : ''} class="w-3.5 h-3.5 accent-brand-800" /></td>` : ''}
                     <td>
-                      <div class="flex items-center gap-2.5">
+                      <div class="flex items-start gap-2.5">
                         ${avatar(s.nama_lengkap, s.foto_url, 'sm', s.jenjang === 'TK' ? 'teal' : 'indigo')}
                         <div>
-                          <p class="font-bold text-slate-800 text-xs">${esc(s.nama_lengkap)}${s.nama_panggilan ? ` <span class="text-slate-400 font-normal">(${esc(s.nama_panggilan)})</span>` : ''}</p>
-                          <p class="text-[11px] text-slate-500">${s.jenis_kelamin === 'L' ? 'L' : 'P'} • ${esc(s.tanggal_lahir ? formatDate(s.tanggal_lahir, 'short') : (s.ttl || '-'))}</p>
+                          <p class="font-bold text-slate-900 text-xs">${esc(s.nama_lengkap)} <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${s.jenis_kelamin === 'L' ? 'bg-blue-50 text-blue-700' : 'bg-pink-50 text-pink-700'}">${s.jenis_kelamin === 'L' ? 'L' : 'P'}</span></p>
+                          <p class="text-[10px] font-mono text-slate-500">NISN: ${esc(s.nisn || '-')} • NIS: ${esc(s.nis || '-')}</p>
+                          <p class="text-[10px] text-slate-500">TTL: ${esc(s.ttl || (s.tanggal_lahir ? formatDate(s.tanggal_lahir, 'short') : '-'))}</p>
                         </div>
                       </div>
                     </td>
-                    <td><div class="flex items-center gap-1.5">${jenjangBadge(s.jenjang)} <span class="text-xs font-medium">${esc(s.kelas)}</span></div></td>
-                    <td class="text-xs">
-                      <p class="font-semibold text-slate-800">${esc(s.nama_ibu_wali || '-')}</p>
-                      <p class="text-[10px] text-slate-500">${esc(s.pekerjaan_ibu || '-')} • Ayah: ${esc(s.nama_ayah || '-')}</p>
+                    <td>
+                      <div class="flex items-center gap-1.5">${jenjangBadge(s.jenjang)} <span class="text-xs font-semibold">${esc(s.kelas)}</span></div>
+                      <div class="mt-1">${statusBadge(s.status || 'Aktif')}</div>
                     </td>
-                    <td class="text-xs font-mono"><a href="${waLink(s.no_wa, `Assalamu'alaikum ${s.nama_ibu_wali}, info dari Tata Usaha ${state.data.settings.school_name}.`)}" target="_blank" class="text-emerald-700 hover:underline">${esc(s.no_wa)}</a></td>
+                    <td class="text-[11px] leading-snug">
+                      <p><span class="text-slate-400">Ayah:</span> <b class="text-slate-800">${esc(s.nama_ayah || '-')}</b> <span class="text-slate-500">(${esc(s.pekerjaan_ayah || '-')})</span></p>
+                      <p><span class="text-slate-400">Ibu:</span> <b class="text-slate-800">${esc(s.nama_ibu_wali || '-')}</b> <span class="text-slate-500">(${esc(s.pekerjaan_ibu || '-')})</span></p>
+                      <p class="font-mono mt-0.5"><a href="${waLink(s.no_wa, `Assalamu'alaikum ${s.nama_ibu_wali}, info dari Tata Usaha ${state.data.settings.school_name}.`)}" target="_blank" class="text-emerald-700 font-semibold hover:underline">${esc(s.no_wa || '-')}</a></p>
+                    </td>
+                    <td class="text-xs whitespace-nowrap text-slate-600">${esc(s.tanggal_masuk ? formatDate(s.tanggal_masuk, 'short') : '-')}</td>
                     <td>
                       <div class="flex flex-wrap gap-1">
                         ${docBadge(hasFoto, 'Foto', s.foto_url)}
                         ${docBadge(hasKk, 'KK', s.dok_kk_url)}
                         ${docBadge(hasAkta, 'Akta', s.dok_akta_url)}
                       </div>
-                    </td>
-                    <td class="text-[11px]">${s.custom_slot ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">${esc(s.custom_slot)}</span>` : (s.kode_diskon ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold">${esc(s.kode_diskon)}</span>` : '<span class="text-slate-400">Standar</span>')}</td>
-                    <td>
-                      <div class="flex flex-col gap-1 items-start">
-                        ${statusBadge(s.status || 'Aktif')}
-                        <span class="text-[10px] ${s.berkas_lengkap === 'Perlu Revisi' ? 'text-amber-700 font-bold' : 'text-slate-400'}">${esc(s.berkas_lengkap || 'Lengkap')}</span>
-                      </div>
+                      <span class="block mt-1 text-[10px] font-semibold ${docComplete ? 'text-emerald-700' : 'text-amber-700'}">${docComplete ? 'Lengkap' : 'Belum Lengkap'}</span>
                     </td>
                     <td>
                       <div class="flex items-center gap-1.5">
@@ -622,7 +663,8 @@ window.AdminViews = (function () {
               ['ALL', `Semua (${all.length})`],
               ['Menunggu Verifikasi', `Menunggu (${pendingCount})`],
               ['Terverifikasi', 'Terverifikasi / Lunas'],
-              ['Ditolak', 'Ditolak / Revisi']
+              ['Ditolak', 'Ditolak / Revisi'],
+              ['REKAP_TA', '📊 Rekap 1 Tahun Ajaran']
             ].map(([k, lbl]) => `
               <button onclick="App.setUi('verTab','${k}')" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition ${tab === k ? 'bg-brand-800 text-white border-brand-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${lbl}</button>
             `).join('')}
@@ -631,6 +673,54 @@ window.AdminViews = (function () {
             class="px-3 py-2 rounded-xl border border-slate-200 text-xs w-full md:w-64" />
         </div>
 
+        ${tab === 'REKAP_TA' ? `
+        <div class="card overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Rekap Pembayaran ${label} — 1 Tahun Ajaran (${esc(state.data.settings.academic_year)})</h3>
+              <p class="text-[11px] text-slate-500">Menampilkan tanggal & nominal pembayaran per siswa, total terbayar, sisa tagihan, dan status pelunasan.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Siswa & Kelas</th>
+                  <th>Rincian Tanggal & Nominal (${componentType === 'SPP' ? 'Per Bulan' : 'Setoran Masuk'})</th>
+                  <th class="text-right">Total Kewajiban</th>
+                  <th class="text-right">Total Dibayar</th>
+                  <th class="text-right">Sisa Pembayaran</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(state.data.students || []).filter(s => s.status === 'Aktif' && (!q || `${s.nama_lengkap} ${s.kelas}`.toLowerCase().includes(q))).slice(0, 80).map(s => {
+                  const sPays = all.filter(p => p.student_id === s.student_id && VALID_STATUS.includes(p.status)).sort((a, b) => String(a.tanggal_verifikasi || a.tanggal_upload || '').localeCompare(String(b.tanggal_verifikasi || b.tanggal_upload || '')));
+                  const eff = s.effective_tariff ? s.effective_tariff[componentType] : { tagihan_efektif: componentType === 'SPP' ? 250000 : 1000000 };
+                  const kewajiban = componentType === 'SPP' ? Number(eff.tagihan_efektif || 250000) * 12 : Number(eff.tagihan_efektif || 0);
+                  const totalPaid = sPays.reduce((acc, p) => acc + Number(p.nominal_bayar || 0), 0);
+                  const sisa = Math.max(0, kewajiban - totalPaid);
+                  const lunas = sisa <= 0;
+                  return `<tr>
+                    <td>
+                      <p class="font-bold text-xs text-slate-900">${esc(s.nama_lengkap)}</p>
+                      <p class="text-[10px] text-slate-500">${esc(s.kelas)} (${esc(s.jenjang)})</p>
+                    </td>
+                    <td class="text-[11px]">
+                      ${sPays.length
+                        ? `<div class="flex flex-wrap gap-1">${sPays.map(p => `<span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap"><b>${esc(formatDate(p.tanggal_verifikasi || p.tanggal_upload, 'short'))}</b>: ${formatRp(p.nominal_bayar)}${componentType === 'SPP' ? ` (${esc(String(p.periode || '').slice(5, 7))})` : ''}</span>`).join('')}</div>`
+                        : `<span class="text-slate-400">Belum ada pembayaran</span>`}
+                    </td>
+                    <td class="text-right text-xs font-semibold text-slate-600">${formatRp(kewajiban)}</td>
+                    <td class="text-right text-xs font-extrabold text-emerald-700">${formatRp(totalPaid)}</td>
+                    <td class="text-right text-xs font-bold ${sisa > 0 ? 'text-amber-700' : 'text-emerald-700'}">${formatRp(sisa)}</td>
+                    <td>${statusBadge(lunas ? 'Lunas' : (totalPaid > 0 ? 'Sebagian' : 'Belum Bayar'))}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>` : `
         <div class="card overflow-hidden">
           <div class="table-wrap">
             <table class="data-table">
@@ -678,7 +768,7 @@ window.AdminViews = (function () {
               </tbody>
             </table>
           </div>
-        </div>
+        </div>`}
       </div>`;
   }
 
@@ -823,19 +913,27 @@ window.AdminViews = (function () {
       </div>`;
   }
 
-  // ==================== 6. LAPORAN & KWITANSI RESMI ====================
+  // ==================== 6. LAPORAN & KWITANSI RESMI (DIPISAH SPP/DSP/DU vs CATERING TK) ====================
   function renderLaporan(state) {
+    const tab = state.ui.lapTab || 'umum'; // 'umum' | 'catering'
     const fKomp = state.ui.lapKomp || 'ALL';
     const q = (state.ui.lapSearch || '').toLowerCase();
-    const allPaid = [
-      ...state.data.payments.filter(p => VALID_STATUS.includes(p.status)).map(p => ({ ...p, _tgl: p.tanggal_verifikasi || p.tanggal_upload, _nom: Number(p.nominal_bayar || 0) })),
-      ...state.data.cateringTx.filter(c => c.tipe === 'TOPUP' && c.status === 'Terverifikasi').map(c => ({ ...c, jenis: 'CATERING_TK', _tgl: c.tanggal, _nom: Number(c.nominal || 0) }))
-    ].sort((a, b) => (b._tgl || '').localeCompare(a._tgl || ''));
 
-    const totalCash = allPaid.reduce((s, p) => s + p._nom, 0);
-    const todayCash = allPaid.filter(p => p._tgl === getTodayStr()).reduce((s, p) => s + p._nom, 0);
-    const filtered = allPaid.filter(p => {
-      if (fKomp !== 'ALL' && p.jenis !== fKomp) return false;
+    const umumPaid = state.data.payments
+      .filter(p => VALID_STATUS.includes(p.status))
+      .map(p => ({ ...p, _tgl: p.tanggal_verifikasi || p.tanggal_upload, _nom: Number(p.nominal_bayar || 0) }))
+      .sort((a, b) => (b._tgl || '').localeCompare(a._tgl || ''));
+
+    const catPaid = state.data.cateringTx
+      .filter(c => c.tipe === 'TOPUP' && c.status === 'Terverifikasi')
+      .map(c => ({ ...c, jenis: 'CATERING_TK', _tgl: c.tanggal, _nom: Number(c.nominal || 0) }))
+      .sort((a, b) => (b._tgl || '').localeCompare(a._tgl || ''));
+
+    const activeList = tab === 'catering' ? catPaid : umumPaid;
+    const totalCash = activeList.reduce((s, p) => s + p._nom, 0);
+    const todayCash = activeList.filter(p => p._tgl === getTodayStr()).reduce((s, p) => s + p._nom, 0);
+    const filtered = activeList.filter(p => {
+      if (tab === 'umum' && fKomp !== 'ALL' && p.jenis !== fKomp) return false;
       const s = state.data.students.find(x => x.student_id === p.student_id);
       if (q && !`${p.no_kwitansi} ${s ? s.nama_lengkap : ''} ${s ? s.kelas : ''}`.toLowerCase().includes(q)) return false;
       return true;
@@ -846,29 +944,34 @@ window.AdminViews = (function () {
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-lg font-extrabold text-slate-900">Laporan & Kwitansi Resmi</h2>
-            <p class="text-xs text-slate-500">Arsip kronologis kwitansi digital & ekspor Buku Kas Excel/CSV langsung dari browser.</p>
+            <p class="text-xs text-slate-500">Arsip kwitansi dipisah antara <b>SPP / DSP / Daftar Ulang</b> dengan <b>Catering TK</b> agar pembukuan rapi.</p>
           </div>
-          <button onclick="AdminViews.exportLaporanExcel()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition flex items-center gap-1.5 self-start sm:self-auto">
-            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export Laporan (Excel)
+          <button onclick="AdminViews.exportLaporanExcel('${tab}')" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition flex items-center gap-1.5 self-start sm:self-auto">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export ${tab === 'catering' ? 'Catering TK' : 'SPP/DSP/DU'} (Excel)
           </button>
         </div>
 
+        <div class="flex gap-1 bg-slate-200/70 p-1 rounded-xl w-fit">
+          <button onclick="App.setUi('lapTab','umum')" class="px-4 py-2 rounded-lg text-xs font-bold transition ${tab === 'umum' ? 'bg-white text-brand-900 shadow-sm' : 'text-slate-600'}">SPP, DSP & Daftar Ulang (${umumPaid.length})</button>
+          <button onclick="App.setUi('lapTab','catering')" class="px-4 py-2 rounded-lg text-xs font-bold transition ${tab === 'catering' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'}">Khusus Catering TK (${catPaid.length})</button>
+        </div>
+
         <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          ${kpiCard({ title: 'Transaksi Terverifikasi', value: `${allPaid.length}`, sub: 'Seluruh komponen', icon: 'check-circle-2', tone: 'teal' })}
-          ${kpiCard({ title: 'Total Dana Masuk Kas', value: formatRp(totalCash), sub: 'SPP + DSP + DU + Catering', icon: 'wallet', tone: 'navy' })}
-          ${kpiCard({ title: 'Kwitansi Diterbitkan', value: `${allPaid.filter(x => x.no_kwitansi).length}`, sub: 'Penomoran LockService', icon: 'file-check', tone: 'blue' })}
-          ${kpiCard({ title: 'Transaksi Hari Ini', value: formatRp(todayCash), sub: formatDate(getTodayStr(), 'short'), icon: 'trending-up', tone: 'teal' })}
+          ${kpiCard({ title: 'Transaksi Terverifikasi', value: `${activeList.length}`, sub: tab === 'catering' ? 'Top-Up Catering TK' : 'SPP + DSP + Daftar Ulang', icon: 'check-circle-2', tone: tab === 'catering' ? 'teal' : 'blue' })}
+          ${kpiCard({ title: tab === 'catering' ? 'Total Dana Catering TK' : 'Total Kas SPP/DSP/DU', value: formatRp(totalCash), sub: tab === 'catering' ? 'Terpisah dari kas umum' : 'Tanpa Catering TK', icon: 'wallet', tone: tab === 'catering' ? 'teal' : 'navy' })}
+          ${kpiCard({ title: 'Kwitansi Diterbitkan', value: `${activeList.filter(x => x.no_kwitansi).length}`, sub: 'Penomoran LockService', icon: 'file-check', tone: 'blue' })}
+          ${kpiCard({ title: 'Masuk Hari Ini', value: formatRp(todayCash), sub: formatDate(getTodayStr(), 'short'), icon: 'trending-up', tone: 'teal' })}
         </div>
 
         <div class="card p-4 flex flex-wrap gap-2.5">
           <input type="text" data-focus-key="lapSearch" value="${esc(state.ui.lapSearch || '')}" oninput="App.setUi('lapSearch', this.value)" placeholder="Cari no. kwitansi atau siswa..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+          ${tab === 'umum' ? `
           <select onchange="App.setUi('lapKomp', this.value)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium">
-            <option value="ALL">Semua Komponen</option>
+            <option value="ALL">Semua (SPP / DSP / DU)</option>
             <option value="SPP" ${fKomp === 'SPP' ? 'selected' : ''}>SPP Bulanan</option>
             <option value="DSP" ${fKomp === 'DSP' ? 'selected' : ''}>DSP / Uang Gedung</option>
             <option value="DAFTAR_ULANG" ${fKomp === 'DAFTAR_ULANG' ? 'selected' : ''}>Daftar Ulang</option>
-            <option value="CATERING_TK" ${fKomp === 'CATERING_TK' ? 'selected' : ''}>Catering TK</option>
-          </select>
+          </select>` : ''}
         </div>
 
         <div class="card overflow-hidden">
@@ -876,7 +979,7 @@ window.AdminViews = (function () {
             <table class="data-table">
               <thead><tr><th>No. Kwitansi</th><th>Tanggal</th><th>Siswa</th><th>Komponen</th><th class="text-right">Nominal</th><th>Metode</th><th>Aksi</th></tr></thead>
               <tbody>
-                ${filtered.slice(0, 40).map(p => {
+                ${filtered.slice(0, 60).map(p => {
                   const s = state.data.students.find(x => x.student_id === p.student_id);
                   return `<tr>
                     <td class="font-mono text-xs font-semibold">${esc(p.no_kwitansi || '-')}</td>
@@ -892,7 +995,7 @@ window.AdminViews = (function () {
                       </div>
                     </td>
                   </tr>`;
-                }).join('')}
+                }).join('') || `<tr><td colspan="7">${emptyState('Belum ada transaksi pada kategori ini', '', 'receipt')}</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -920,18 +1023,21 @@ window.AdminViews = (function () {
       !q || `${u.username} ${u.nama} ${u.role} ${u.kelas_ampu}`.toLowerCase().includes(q)
     );
 
+    const selectedAccs = Array.isArray(state.ui.selectedAccounts) ? state.ui.selectedAccounts : [];
     return `
       <div class="space-y-5 animate-fade-in">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-lg font-extrabold text-slate-900">Manajemen Akun & Kelas</h2>
-            <p class="text-xs text-slate-500">Kelola akun per siswa (otomatis dari nama + tanggal lahir), akun Guru/Wali Kelas/Kesiswaan, serta daftar kelas TK & SD.</p>
+            <p class="text-xs text-slate-500">Kelola akun per siswa, akun Guru/Wali Kelas/Kesiswaan (min. password 3 karakter), serta daftar kelas TK & SD.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             ${tab === 'siswa' ? `
+              ${selectedAccs.length ? `<button onclick="AdminViews.deleteSelectedAccounts()" class="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition">Hapus Pilihan (${selectedAccs.length})</button>` : ''}
               ${studentsWithoutAcc.length ? `<button onclick="AdminViews.generateMissingStudentAccounts()" class="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 transition">Buat ${studentsWithoutAcc.length} Akun Siswa Otomatis</button>` : ''}
               <button onclick="Modals.openAccountModal('PARENT')" class="px-3.5 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 transition flex items-center gap-1.5"><i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Akun Siswa</button>
             ` : tab === 'guru' ? `
+              ${selectedAccs.length ? `<button onclick="AdminViews.deleteSelectedAccounts()" class="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition">Hapus Pilihan (${selectedAccs.length})</button>` : ''}
               <button onclick="Modals.openAccountModal('GURU')" class="px-3.5 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 transition flex items-center gap-1.5"><i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Akun Guru / Kesiswaan</button>
             ` : `
               <button onclick="Modals.openClassModal()" class="px-3.5 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 transition flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i> Tambah Kelas Baru</button>
@@ -963,24 +1069,29 @@ window.AdminViews = (function () {
             </div>
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>Username</th><th>Password</th><th>Nama Siswa</th><th>Kelas</th><th>Wali / Orang Tua</th><th>Aksi</th></tr></thead>
+                <thead><tr>
+                  <th class="w-8"><input type="checkbox" onchange="AdminViews.toggleAllAccounts(this.checked, [${filteredParents.slice(0, 50).map(x => `'${esc(x.user_id)}'`).join(',')}])" ${filteredParents.slice(0, 50).length && filteredParents.slice(0, 50).every(x => selectedAccs.includes(x.user_id)) ? 'checked' : ''} class="w-3.5 h-3.5 accent-brand-800" /></th>
+                  <th>Username</th><th>Password</th><th>Nama Siswa</th><th>Kelas</th><th>Nama Lengkap Akun</th><th>Aksi</th>
+                </tr></thead>
                 <tbody>
                   ${filteredParents.slice(0, 50).map(u => {
                     const s = students.find(x => x.student_id === u.student_id);
-                    return `<tr>
+                    return `<tr class="${selectedAccs.includes(u.user_id) ? 'bg-blue-50/60' : ''}">
+                      <td><input type="checkbox" onchange="AdminViews.toggleSelectAccount('${esc(u.user_id)}', this.checked)" ${selectedAccs.includes(u.user_id) ? 'checked' : ''} class="w-3.5 h-3.5 accent-brand-800" /></td>
                       <td class="font-mono text-xs font-bold text-brand-900">${esc(u.username)}</td>
                       <td class="font-mono text-xs text-slate-500">${esc(u.password_demo || '••••••••')}</td>
                       <td class="text-xs font-bold text-slate-800">${esc(s ? s.nama_lengkap : '-')}</td>
                       <td class="text-xs">${esc(s ? s.kelas : u.kelas_ampu)}</td>
                       <td class="text-xs text-slate-600">${esc(u.nama)}</td>
                       <td>
-                        <div class="flex gap-1.5">
+                        <div class="flex flex-wrap gap-1.5">
+                          <button onclick="AdminViews.resetPasswordDefault('${esc(u.user_id)}','${esc(u.username)}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold" title="Ubah password ke 123">Reset 123</button>
                           <button onclick="Modals.openAccountModal('PARENT','${esc(u.user_id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-brand-50 text-xs font-semibold">Edit</button>
                           <button onclick="AdminViews.deleteAccount('${esc(u.user_id)}','${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button>
                         </div>
                       </td>
                     </tr>`;
-                  }).join('') || `<tr><td colspan="6">${emptyState('Tidak ada akun siswa', '', 'users')}</td></tr>`}
+                  }).join('') || `<tr><td colspan="7">${emptyState('Tidak ada akun siswa', '', 'users')}</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -992,7 +1103,10 @@ window.AdminViews = (function () {
             </div>
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>Username</th><th>Nama Lengkap</th><th>Role</th><th>Akses Kelas</th><th>No. WhatsApp</th><th>Status</th><th>Aksi</th></tr></thead>
+                <thead><tr>
+                  <th class="w-8"><input type="checkbox" onchange="AdminViews.toggleAllAccounts(this.checked, [${filteredStaff.filter(x => x.user_id !== state.session.user.user_id).map(x => `'${esc(x.user_id)}'`).join(',')}])" class="w-3.5 h-3.5 accent-brand-800" /></th>
+                  <th>Username</th><th>Nama Lengkap</th><th>Role</th><th>Akses Kelas</th><th>No. WhatsApp</th><th>Status</th><th>Aksi</th>
+                </tr></thead>
                 <tbody>
                   ${filteredStaff.map(u => {
                     const rolePill = u.role === 'ADMIN'
@@ -1000,17 +1114,21 @@ window.AdminViews = (function () {
                       : (u.role === 'KESISWAAN'
                         ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">Kesiswaan</span>'
                         : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">Wali Kelas</span>');
-                    return `<tr>
+                    const assignedClasses = classes.filter(c => c.wali_kelas === u.nama).map(c => c.nama_kelas);
+                    const isSelf = u.user_id === state.session.user.user_id;
+                    return `<tr class="${selectedAccs.includes(u.user_id) ? 'bg-blue-50/60' : ''}">
+                      <td>${!isSelf ? `<input type="checkbox" onchange="AdminViews.toggleSelectAccount('${esc(u.user_id)}', this.checked)" ${selectedAccs.includes(u.user_id) ? 'checked' : ''} class="w-3.5 h-3.5 accent-brand-800" />` : ''}</td>
                       <td class="font-mono text-xs font-bold text-slate-900">${esc(u.username)}</td>
                       <td class="text-xs font-bold text-slate-800">${esc(u.nama)}</td>
                       <td>${rolePill}</td>
-                      <td class="text-xs font-medium">${u.role === 'GURU' ? esc(u.kelas_ampu || '-') : '<span class="text-indigo-700 font-semibold">Semua Kelas</span>'}</td>
+                      <td class="text-xs font-medium">${u.role === 'GURU' ? esc(assignedClasses.join(', ') || u.kelas_ampu || 'Pilih di Manajemen Kelas') : '<span class="text-indigo-700 font-semibold">Semua Kelas</span>'}</td>
                       <td class="text-xs font-mono">${esc(u.no_wa || '-')}</td>
                       <td>${statusBadge(u.status || 'Aktif')}</td>
                       <td>
-                        <div class="flex gap-1.5">
+                        <div class="flex flex-wrap gap-1.5">
+                          <button onclick="AdminViews.resetPasswordDefault('${esc(u.user_id)}','${esc(u.username)}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold" title="Ubah password ke 123">Reset 123</button>
                           <button onclick="Modals.openAccountModal('${esc(u.role)}','${esc(u.user_id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-brand-50 text-xs font-semibold">Edit</button>
-                          ${u.user_id !== state.session.user.user_id ? `<button onclick="AdminViews.deleteAccount('${esc(u.user_id)}','${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button>` : ''}
+                          ${!isSelf ? `<button onclick="AdminViews.deleteAccount('${esc(u.user_id)}','${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button>` : ''}
                         </div>
                       </td>
                     </tr>`;
@@ -1023,14 +1141,19 @@ window.AdminViews = (function () {
           <div class="card overflow-hidden">
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>Jenjang</th><th>Nama Kelas</th><th>Wali Kelas</th><th>Jumlah Siswa</th><th>Kapasitas</th><th>Status</th><th>Aksi</th></tr></thead>
+                <thead><tr><th>Jenjang</th><th>Nama Kelas</th><th>Wali Kelas &amp; WA (Sinkron Akun)</th><th>Jumlah Siswa</th><th>Kapasitas</th><th>Status</th><th>Aksi</th></tr></thead>
                 <tbody>
                   ${classes.map(c => {
                     const count = students.filter(s => s.kelas === c.nama_kelas).length;
+                    const guruAcc = users.find(u => u.role === 'GURU' && u.nama === c.wali_kelas);
+                    const syncedWa = (guruAcc && guruAcc.no_wa) ? guruAcc.no_wa : (c.wa_wali || '');
                     return `<tr>
                       <td>${jenjangBadge(c.jenjang)}</td>
                       <td class="text-xs font-extrabold text-slate-900">${esc(c.nama_kelas)}</td>
-                      <td class="text-xs text-slate-700">${esc(c.wali_kelas || '-')}</td>
+                      <td class="text-xs">
+                        <p class="font-semibold text-slate-800">${esc(c.wali_kelas || '-')}</p>
+                        <p class="text-[10px] font-mono text-emerald-700">${esc(syncedWa || '-')}</p>
+                      </td>
                       <td class="text-xs font-bold">${count} Siswa</td>
                       <td class="text-xs text-slate-500">${esc(c.kapasitas || 28)}</td>
                       <td>${statusBadge(c.status || 'Aktif')}</td>
@@ -1220,40 +1343,98 @@ window.AdminViews = (function () {
                 </div>
               </div>
 
-              <!-- Pengaturan Jumlah Total Catering TK Selama Satu Bulan -->
+              <!-- Pengaturan Kegiatan / Event Sekolah -->
               <div class="card p-5 space-y-4">
                 <div>
-                  <h3 class="text-sm font-bold text-slate-900">Jumlah Total Catering TK per Bulan</h3>
-                  <p class="text-xs text-slate-500">Atur target total hari Catering TK aktif dalam satu bulan (sama seperti pengaturan tanggal libur). Nilai ini tampil di menu Catering TK orang tua sebagai acuan estimasi biaya bulanan.</p>
+                  <h3 class="text-sm font-bold text-slate-900">Tentukan Kegiatan / Event Sekolah</h3>
+                  <p class="text-xs text-slate-500">Tambahkan agenda kegiatan sekolah (misal: Market Day, Outing Class, Pembagian Rapor). Ditampilkan di kalender orang tua.</p>
                 </div>
-                <form onsubmit="AdminViews.saveCateringQuota(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end p-4 rounded-xl bg-teal-50/60 border border-teal-200">
+                <form onsubmit="AdminViews.addEvent(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end p-4 rounded-xl bg-blue-50/50 border border-blue-200">
                   <div>
-                    <label class="text-[11px] font-bold text-teal-900 block mb-1">Bulan *</label>
-                    <input name="month" type="month" required value="${getTodayStr().slice(0, 7)}" class="w-full px-3 py-2 rounded-xl border border-teal-200 text-xs bg-white font-semibold" />
+                    <label class="text-[11px] font-bold text-brand-900 block mb-1">Tanggal *</label>
+                    <input name="tanggal" type="date" required value="${getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-blue-200 text-xs bg-white font-semibold" />
                   </div>
-                  <div>
-                    <label class="text-[11px] font-bold text-teal-900 block mb-1">Total Hari Catering / Bulan *</label>
-                    <input name="days" type="number" min="0" max="31" required value="${Number(((s.catering_monthly_quota || {})[getTodayStr().slice(0, 7)]) || 20)}" class="w-full px-3 py-2 rounded-xl border border-teal-200 text-xs bg-white font-bold" />
+                  <div class="sm:col-span-2">
+                    <label class="text-[11px] font-bold text-brand-900 block mb-1">Nama Kegiatan / Event *</label>
+                    <input name="nama" required placeholder="Contoh: Market Day / Outing Class / Rapor" class="w-full px-3 py-2 rounded-xl border border-blue-200 text-xs bg-white" />
                   </div>
-                  <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700">Simpan Total Catering</button>
+                  <div class="flex gap-2">
+                    <select name="jenjang" class="px-2.5 py-2 rounded-xl border border-blue-200 text-xs bg-white font-semibold flex-1">
+                      <option value="SEMUA">TK &amp; SD</option>
+                      <option value="TK">TK Saja</option>
+                      <option value="SD">SD Saja</option>
+                    </select>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 shrink-0">+ Tambah</button>
+                  </div>
                 </form>
+                <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
+                  <table class="data-table">
+                    <thead><tr><th>Tanggal</th><th>Nama Kegiatan</th><th>Peserta</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                      ${(s.school_events || []).slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal)).map(ev => `
+                        <tr class="bg-blue-50/30">
+                          <td class="text-xs font-bold text-brand-900 whitespace-nowrap">${esc(formatDate(ev.tanggal))}</td>
+                          <td class="text-xs font-medium text-slate-800">${esc(ev.nama)}</td>
+                          <td><span class="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-brand-800">${esc(ev.jenjang || 'SEMUA')}</span></td>
+                          <td><button onclick="AdminViews.deleteEvent('${esc(ev.id)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button></td>
+                        </tr>`).join('') || `<tr><td colspan="4">${emptyState('Belum ada kegiatan sekolah', 'Tambahkan agenda kegiatan di formulir atas.', 'calendar-star')}</td></tr>`}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Pengaturan Jumlah Total Catering TK Selama Satu Bulan (Otomatis Hari Kerja Efektif) -->
+              <div class="card p-5 space-y-4">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Jumlah Total Catering TK per Bulan (Otomatis Hari Efektif)</h3>
+                  <p class="text-xs text-slate-500">Saat bulan dipilih, total hari otomatis menyesuaikan <b>hari kerja efektif</b> (Senin–Jumat dikurangi libur nasional &amp; libur sekolah). Menambah/menghapus libur akan langsung mengubah angka efektifnya.</p>
+                </div>
+                ${(() => {
+                  const selCatMo = state.ui.catQuotaMonth || getTodayStr().slice(0, 7);
+                  const effDays = countEffectiveWorkDays(selCatMo, 'TK', s);
+                  return `
+                  <form onsubmit="AdminViews.saveCateringQuota(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end p-4 rounded-xl bg-teal-50/60 border border-teal-200">
+                    <div>
+                      <label class="text-[11px] font-bold text-teal-900 block mb-1">Bulan *</label>
+                      <input id="cat-quota-month" name="month" type="month" required value="${selCatMo}" onchange="AdminViews.onCatQuotaMonthChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-teal-200 text-xs bg-white font-semibold" />
+                    </div>
+                    <div>
+                      <label class="text-[11px] font-bold text-teal-900 block mb-1">Total Hari Kerja Efektif *</label>
+                      <input id="cat-quota-days" name="days" type="number" min="0" max="31" required value="${effDays}" class="w-full px-3 py-2 rounded-xl border border-teal-200 text-xs bg-white font-bold" />
+                    </div>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700">Simpan Total Catering</button>
+                  </form>
+                  <p class="text-[11px] text-teal-800">Hari kerja efektif bulan <b>${esc(selCatMo)}</b>: <b>${effDays} hari</b> (sudah otomatis dikurangi Sabtu/Minggu, tanggal merah nasional, &amp; libur sekolah).</p>`;
+                })()}
 
                 <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
                   <table class="data-table">
-                    <thead><tr><th>Bulan</th><th>Total Hari Catering</th><th>Estimasi Biaya Full</th><th>Aksi</th></tr></thead>
+                    <thead><tr><th>Bulan</th><th>Hari Kerja Efektif (Otomatis)</th><th>Estimasi Biaya Full</th><th>Aksi</th></tr></thead>
                     <tbody>
                       ${Object.keys(s.catering_monthly_quota || {}).sort().reverse().map(mk => {
-                        const cnt = Number(s.catering_monthly_quota[mk] || 0);
+                        const effCnt = countEffectiveWorkDays(mk, 'TK', s);
                         const rate = Number(s.catering_rate || 10000);
                         return `<tr>
                           <td class="text-xs font-bold text-slate-800">${esc(mk)}</td>
-                          <td class="text-xs font-bold text-teal-700">${cnt} Hari</td>
-                          <td class="text-xs font-semibold text-slate-600">${formatRp(cnt * rate)} / siswa (Full)</td>
+                          <td class="text-xs font-bold text-teal-700">${effCnt} Hari <span class="text-[10px] font-normal text-slate-400">(simpanan: ${Number(s.catering_monthly_quota[mk] || 0)})</span></td>
+                          <td class="text-xs font-semibold text-slate-600">${formatRp(effCnt * rate)} / siswa (Full)</td>
                           <td><button onclick="AdminViews.deleteCateringQuota('${esc(mk)}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Hapus</button></td>
                         </tr>`;
                       }).join('') || `<tr><td colspan="4">${emptyState('Belum ada kuota catering bulanan diatur', 'Gunakan formulir di atas untuk mengatur jumlah hari catering per bulan.', 'utensils')}</td></tr>`}
                     </tbody>
                   </table>
+                </div>
+              </div>
+
+              <!-- Daftar Tanggal Merah Nasional Indonesia -->
+              <div class="card p-5 space-y-3">
+                <h3 class="text-sm font-bold text-slate-900">Tanggal Merah Nasional Indonesia (Otomatis Aktif)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1 text-[11px]">
+                  ${ID_NATIONAL_HOLIDAYS.filter(h => h.tanggal.startsWith('2026') || h.tanggal.startsWith('2027')).map(h => `
+                    <div class="px-3 py-2 rounded-lg bg-red-50/70 border border-red-100 flex items-center justify-between gap-2">
+                      <span class="font-bold text-red-800 whitespace-nowrap">${esc(formatDate(h.tanggal, 'short'))}</span>
+                      <span class="text-red-700 truncate">${esc(h.keterangan)}</span>
+                    </div>`).join('')}
                 </div>
               </div>
             ` : tab === 'bantuan' ? `
@@ -1511,6 +1692,126 @@ window.AdminViews = (function () {
     } catch (err) { Utils.toast(err.message, 'error'); }
   }
 
+  function toggleSelectStudent(studentId, checked) {
+    const cur = new Set(Array.isArray(App.state.ui.selectedStudents) ? App.state.ui.selectedStudents : []);
+    if (checked) cur.add(studentId);
+    else cur.delete(studentId);
+    App.setUi('selectedStudents', [...cur]);
+  }
+
+  function toggleAllStudents(checked, ids) {
+    const cur = new Set(Array.isArray(App.state.ui.selectedStudents) ? App.state.ui.selectedStudents : []);
+    (ids || []).forEach(id => { if (checked) cur.add(id); else cur.delete(id); });
+    App.setUi('selectedStudents', [...cur]);
+  }
+
+  async function deleteSelectedStudents() {
+    const ids = Array.isArray(App.state.ui.selectedStudents) ? App.state.ui.selectedStudents : [];
+    if (!ids.length) return;
+    if (!confirm(`Yakin ingin menghapus ${ids.length} siswa terpilih beserta akun loginnya?`)) return;
+    try {
+      await API.deleteStudentsBatch(ids, App.state.session, true);
+      App.setUi('selectedStudents', [], true);
+      await App.sync(true);
+      Utils.toast(`${ids.length} data siswa berhasil dihapus.`, 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function deleteStudentsInClass() {
+    const sel = document.getElementById('del-class-select');
+    const kelas = sel ? sel.value : '';
+    if (!kelas) { Utils.toast('Pilih kelas yang ingin dihapus dulu.', 'warning'); return; }
+    const count = (App.state.data.students || []).filter(s => s.kelas === kelas).length;
+    if (!count) { Utils.toast(`Tidak ada siswa di kelas ${kelas}.`, 'info'); return; }
+    if (!confirm(`Yakin ingin menghapus SELURUH ${count} siswa di kelas "${kelas}" beserta akun loginnya?`)) return;
+    try {
+      await API.deleteStudentsByClass(kelas, App.state.session, true);
+      await App.sync(true);
+      Utils.toast(`${count} siswa kelas ${kelas} berhasil dihapus.`, 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function approveDataChange(reqId) {
+    try {
+      await API.completeDataChangeRequest(reqId, App.state.session);
+      await App.sync(true);
+      Utils.toast('Perubahan data diterapkan & ditandai Selesai!', 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function removeDataChange(reqId) {
+    if (!confirm('Hapus ajuan perubahan data ini?')) return;
+    try {
+      await API.deleteDataChangeRequest(reqId, App.state.session);
+      await App.sync(true);
+      Utils.toast('Ajuan perubahan data dihapus.', 'info');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  function toggleSelectAccount(userId, checked) {
+    const cur = new Set(Array.isArray(App.state.ui.selectedAccounts) ? App.state.ui.selectedAccounts : []);
+    if (checked) cur.add(userId);
+    else cur.delete(userId);
+    App.setUi('selectedAccounts', [...cur]);
+  }
+
+  function toggleAllAccounts(checked, ids) {
+    const cur = new Set(Array.isArray(App.state.ui.selectedAccounts) ? App.state.ui.selectedAccounts : []);
+    (ids || []).forEach(id => { if (checked) cur.add(id); else cur.delete(id); });
+    App.setUi('selectedAccounts', [...cur]);
+  }
+
+  async function deleteSelectedAccounts() {
+    const ids = Array.isArray(App.state.ui.selectedAccounts) ? App.state.ui.selectedAccounts : [];
+    if (!ids.length) return;
+    if (!confirm(`Yakin ingin menghapus ${ids.length} akun terpilih?`)) return;
+    try {
+      await API.deleteUsersBatch(ids, App.state.session);
+      App.setUi('selectedAccounts', [], true);
+      await App.sync(true);
+      Utils.toast(`${ids.length} akun berhasil dihapus.`, 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function resetPasswordDefault(userId, username) {
+    if (!confirm(`Reset password akun "${username}" ke default "123"?`)) return;
+    try {
+      await API.resetUserPassword(userId, '123', App.state.session);
+      await App.sync(true);
+      Utils.toast(`Password "${username}" berhasil direset ke: 123`, 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  function onCatQuotaMonthChange(monthKey) {
+    App.setUi('catQuotaMonth', monthKey, false);
+  }
+
+  async function addEvent(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const cur = [...(App.state.data.settings.school_events || [])];
+    cur.push({
+      id: 'EVT-' + Date.now(),
+      tanggal: fd.get('tanggal'),
+      nama: fd.get('nama'),
+      jenjang: fd.get('jenjang') || 'SEMUA'
+    });
+    try {
+      await API.saveSettings({ school_events: cur }, App.state.session);
+      await App.sync(true);
+      Utils.toast('Kegiatan sekolah berhasil ditambahkan!', 'success');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
+  async function deleteEvent(evId) {
+    const cur = (App.state.data.settings.school_events || []).filter(ev => ev.id !== evId);
+    try {
+      await API.saveSettings({ school_events: cur }, App.state.session);
+      await App.sync(true);
+      Utils.toast('Kegiatan sekolah dihapus.', 'info');
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  }
+
   async function saveCateringQuota(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1655,7 +1956,19 @@ window.AdminViews = (function () {
     Utils.exportToExcel(rows, 'data-siswa-siakad-mandiri.xlsx', 'Buku_Induk');
   }
 
-  function exportLaporanExcel() {
+  function exportLaporanExcel(mode = 'umum') {
+    if (mode === 'catering') {
+      const rows = (App.state.data.cateringTx || []).filter(c => c.tipe === 'TOPUP' && c.status === 'Terverifikasi').map(c => {
+        const s = App.state.data.students.find(x => x.student_id === c.student_id);
+        return {
+          'No. Kwitansi': c.no_kwitansi, Tanggal: c.tanggal,
+          Siswa: s ? s.nama_lengkap : c.student_id, Kelas: s ? s.kelas : '-',
+          Komponen: 'CATERING_TK', Nominal: c.nominal, Metode: c.metode_bank, Status: c.status
+        };
+      });
+      Utils.exportToExcel(rows, 'laporan-catering-tk.xlsx', 'Catering_TK');
+      return;
+    }
     const rows = (App.state.data.payments || []).filter(p => VALID_STATUS.includes(p.status)).map(p => {
       const s = App.state.data.students.find(x => x.student_id === p.student_id);
       return {
@@ -1665,15 +1978,19 @@ window.AdminViews = (function () {
         'Sisa Tagihan': p.sisa_tagihan, Metode: p.metode_bank, Status: p.status
       };
     });
-    Utils.exportToExcel(rows, 'laporan-kas-siakad-mandiri.xlsx', 'Buku_Kas');
+    Utils.exportToExcel(rows, 'laporan-spp-dsp-du.xlsx', 'SPP_DSP_DU');
   }
 
   return {
     renderBeranda, renderSiswa, renderPresensi, renderVerifikasi, renderCatering, renderLaporan, renderAkunKelas, renderPengaturan,
     markAllPresent, setAttendanceDraft, setAttendanceNote, saveAttendance, verifyTopup,
     saveGeneralSettings, saveAllTarifs, saveCustomSlot, testGasUrl, saveGasUrl, switchToDemoMode, resetDemo,
-    deleteStudent, deleteAccount, deleteClass, generateMissingStudentAccounts,
-    addHoliday, deleteHoliday, saveCateringQuota, deleteCateringQuota, saveHelpConfig, addFaq, deleteFaq,
+    deleteStudent, toggleSelectStudent, toggleAllStudents, deleteSelectedStudents, deleteStudentsInClass,
+    approveDataChange, removeDataChange,
+    deleteAccount, toggleSelectAccount, toggleAllAccounts, deleteSelectedAccounts, resetPasswordDefault,
+    deleteClass, generateMissingStudentAccounts,
+    addHoliday, deleteHoliday, addEvent, deleteEvent,
+    onCatQuotaMonthChange, saveCateringQuota, deleteCateringQuota, saveHelpConfig, addFaq, deleteFaq,
     exportSiswaExcel, exportLaporanExcel
   };
 })();
