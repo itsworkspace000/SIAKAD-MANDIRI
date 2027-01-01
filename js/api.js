@@ -105,14 +105,16 @@ window.API = (function () {
       if (raw) {
         const parsed = JSON.parse(raw);
         let dirty = false;
-        if (!parsed.classes || !parsed.users || !parsed.settings.holidays || !parsed.settings.help_config || !parsed.settings.catering_monthly_quota) {
+        if (!parsed.classes || !parsed.users || !parsed.settings.holidays || !parsed.settings.help_config || !parsed.settings.catering_monthly_quota || !parsed.settings.school_events || !parsed.dataChangeRequests) {
           const fresh = window.MockSeed.generate();
           if (!parsed.classes) { parsed.classes = fresh.classes; dirty = true; }
           if (!parsed.users) { parsed.users = fresh.users; dirty = true; }
           if (!parsed.settings.holidays) { parsed.settings.holidays = fresh.settings.holidays; dirty = true; }
+          if (!parsed.settings.school_events) { parsed.settings.school_events = fresh.settings.school_events || []; dirty = true; }
           if (!parsed.settings.catering_monthly_quota) { parsed.settings.catering_monthly_quota = fresh.settings.catering_monthly_quota; dirty = true; }
           if (!parsed.settings.help_config) { parsed.settings.help_config = fresh.settings.help_config; dirty = true; }
           if (!parsed.settings.operating_hours) { parsed.settings.operating_hours = fresh.settings.operating_hours; dirty = true; }
+          if (!parsed.dataChangeRequests) { parsed.dataChangeRequests = []; dirty = true; }
           if (dirty) saveDemoDb(parsed);
         }
         return parsed;
@@ -329,19 +331,50 @@ window.API = (function () {
     const rec = {
       user_id: id,
       username: uname,
-      password_demo: payload.password ? String(payload.password) : (existing.password_demo || 'mandiri123'),
+      password_demo: payload.password ? String(payload.password) : (existing.password_demo || '123'),
       role: payload.role || 'GURU',
       nama: payload.nama || uname,
       student_id: payload.student_id || '',
-      kelas_ampu: payload.role === 'GURU' ? (payload.kelas_ampu || '') : '',
+      kelas_ampu: payload.role === 'GURU' ? (payload.kelas_ampu !== undefined ? payload.kelas_ampu : (existing.kelas_ampu || '')) : '',
       no_wa: payload.no_wa || '',
       status: payload.status || 'Aktif'
     };
     if (idx >= 0) db.users[idx] = rec;
     else db.users.push(rec);
+    // Sinkronkan No. WA wali kelas ke Master_Kelas jika nama cocok
+    if (rec.role === 'GURU' && rec.nama) {
+      (db.classes || []).forEach(c => {
+        if (c.wali_kelas === rec.nama || (existing.nama && c.wali_kelas === existing.nama)) {
+          c.wali_kelas = rec.nama;
+          if (rec.no_wa) c.wa_wali = rec.no_wa;
+        }
+      });
+    }
     db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'SAVE_USER', target: id, detail: `${uname} (${rec.role}${rec.kelas_ampu ? ' - ' + rec.kelas_ampu : ''})` });
     saveDemoDb(db);
     return { ok: true, user: rec };
+  }
+
+  async function deleteUsersBatch(userIds, session) {
+    if (CFG.isLiveMode()) return await callGas('deleteUsersBatch', { user_ids: userIds }, session.token);
+    const db = loadDemoDb();
+    const skipId = session.user.user_id;
+    const toDelete = (userIds || []).filter(id => id && id !== skipId);
+    db.users = (db.users || []).filter(u => !toDelete.includes(u.user_id));
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'DELETE_USERS_BATCH', target: `${toDelete.length} akun`, detail: 'Hapus massal akun pengguna' });
+    saveDemoDb(db);
+    return { ok: true, deleted: toDelete.length };
+  }
+
+  async function resetUserPassword(userId, newPassword, session) {
+    if (CFG.isLiveMode()) return await callGas('resetUserPassword', { user_id: userId, password: newPassword || '123' }, session.token);
+    const db = loadDemoDb();
+    const u = (db.users || []).find(x => x.user_id === userId);
+    if (!u) throw new Error('Akun tidak ditemukan.');
+    u.password_demo = String(newPassword || '123');
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'RESET_PASSWORD', target: u.username, detail: 'Password direset ke default (123)' });
+    saveDemoDb(db);
+    return { ok: true };
   }
 
   async function deleteUser(userId, session) {
@@ -386,6 +419,73 @@ window.API = (function () {
     }
     db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'DELETE_STUDENT', target: studentId, detail: `Hapus siswa ${st ? st.nama_lengkap : studentId}` });
     saveDemoDb(db);
+    return { ok: true };
+  }
+
+  async function deleteStudentsBatch(studentIds, session, deleteAccount = true) {
+    if (CFG.isLiveMode()) return await callGas('deleteStudentsBatch', { student_ids: studentIds, delete_account: deleteAccount }, session.token);
+    const db = loadDemoDb();
+    const ids = new Set(studentIds || []);
+    db.students = (db.students || []).filter(s => !ids.has(s.student_id));
+    if (deleteAccount) {
+      db.users = (db.users || []).filter(u => !ids.has(u.student_id));
+    }
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'DELETE_STUDENTS_BATCH', target: `${ids.size} siswa`, detail: 'Hapus massal data siswa' });
+    saveDemoDb(db);
+    return { ok: true, deleted: ids.size };
+  }
+
+  async function deleteStudentsByClass(kelas, session, deleteAccount = true) {
+    if (CFG.isLiveMode()) return await callGas('deleteStudentsByClass', { kelas, delete_account: deleteAccount }, session.token);
+    const db = loadDemoDb();
+    const removedIds = new Set((db.students || []).filter(s => s.kelas === kelas).map(s => s.student_id));
+    db.students = (db.students || []).filter(s => s.kelas !== kelas);
+    if (deleteAccount) {
+      db.users = (db.users || []).filter(u => !removedIds.has(u.student_id));
+    }
+    db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'DELETE_STUDENTS_CLASS', target: kelas, detail: `Hapus ${removedIds.size} siswa di kelas ${kelas}` });
+    saveDemoDb(db);
+    return { ok: true, deleted: removedIds.size };
+  }
+
+  async function submitDataChangeRequest(payload, session) {
+    if (CFG.isLiveMode()) return await callGas('submitDataChangeRequest', payload, session.token);
+    const db = loadDemoDb();
+    if (!db.dataChangeRequests) db.dataChangeRequests = [];
+    const rec = {
+      req_id: 'CHG-' + Date.now(),
+      tanggal_pengajuan: window.Utils.getTodayStr(),
+      student_id: payload.student_id,
+      status: 'Dalam Proses',
+      changes: payload.changes || [],
+      proposed_data: payload.proposed_data || {},
+      catatan: payload.catatan || ''
+    };
+    db.dataChangeRequests.unshift(rec);
+    saveDemoDb(db);
+    return { ok: true, request: rec };
+  }
+
+  async function deleteDataChangeRequest(reqId, session) {
+    if (CFG.isLiveMode()) return await callGas('deleteDataChangeRequest', { req_id: reqId }, session.token);
+    const db = loadDemoDb();
+    db.dataChangeRequests = (db.dataChangeRequests || []).filter(r => r.req_id !== reqId);
+    saveDemoDb(db);
+    return { ok: true };
+  }
+
+  async function completeDataChangeRequest(reqId, session) {
+    if (CFG.isLiveMode()) return await callGas('completeDataChangeRequest', { req_id: reqId }, session.token);
+    const db = loadDemoDb();
+    const req = (db.dataChangeRequests || []).find(r => r.req_id === reqId);
+    if (req) {
+      req.status = 'Selesai';
+      if (req.proposed_data && req.student_id) {
+        const idx = (db.students || []).findIndex(s => s.student_id === req.student_id);
+        if (idx >= 0) db.students[idx] = { ...db.students[idx], ...req.proposed_data };
+      }
+      saveDemoDb(db);
+    }
     return { ok: true };
   }
 
@@ -638,6 +738,10 @@ window.API = (function () {
     const hari = tipe === 'WAJIB' ? 'Kam' : (tipe === 'FULL' ? 'Sen,Sel,Rab,Kam,Jum' : (tipe === 'PILIHAN' ? String(payload.catering_hari || 'Kam') : ''));
     st.catering_tipe = tipe;
     st.catering_hari = hari;
+    if (Array.isArray(payload.catering_selected_dates)) {
+      const prev = Array.isArray(st.catering_selected_dates) ? st.catering_selected_dates : [];
+      st.catering_selected_dates = [...new Set([...prev, ...payload.catering_selected_dates])].sort();
+    }
     db.auditLogs.unshift({ log_id: 'LOG-' + Date.now(), timestamp: new Date().toISOString(), actor: session.user.nama, role: session.user.role, action: 'SAVE_CATERING_PREF', target: sid, detail: `${tipe} (${hari || '-'})` });
     saveDemoDb(db);
     return { ok: true, catering_tipe: tipe, catering_hari: hari };
@@ -793,11 +897,18 @@ window.API = (function () {
     bootstrap,
     saveStudent,
     deleteStudent,
+    deleteStudentsBatch,
+    deleteStudentsByClass,
     importStudentsBatch,
     saveUser,
     deleteUser,
+    deleteUsersBatch,
+    resetUserPassword,
     saveClass,
     deleteClass,
+    submitDataChangeRequest,
+    deleteDataChangeRequest,
+    completeDataChangeRequest,
     saveAttendanceBatch,
     submitIzin,
     submitPayment,
