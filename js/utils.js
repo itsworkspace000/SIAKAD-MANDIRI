@@ -8,6 +8,41 @@ window.Utils = (function () {
   ];
   const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const DAYS_SHORT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  // Hari Libur Nasional Indonesia (2026 & 2027) — otomatis menjadi tanggal merah kalender
+  const ID_NATIONAL_HOLIDAYS = [
+    { id: 'NAT-2026-01-01', tanggal: '2026-01-01', keterangan: 'Tahun Baru Masehi', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-01-16', tanggal: '2026-01-16', keterangan: 'Isra Mikraj Nabi Muhammad SAW', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-02-17', tanggal: '2026-02-17', keterangan: 'Tahun Baru Imlek 2577', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-03-19', tanggal: '2026-03-19', keterangan: 'Hari Suci Nyepi', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-03-20', tanggal: '2026-03-20', keterangan: 'Idul Fitri 1447 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-03-21', tanggal: '2026-03-21', keterangan: 'Idul Fitri 1447 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-04-03', tanggal: '2026-04-03', keterangan: 'Wafat Yesus Kristus', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-05-01', tanggal: '2026-05-01', keterangan: 'Hari Buruh Internasional', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-05-14', tanggal: '2026-05-14', keterangan: 'Kenaikan Yesus Kristus', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-05-27', tanggal: '2026-05-27', keterangan: 'Idul Adha 1447 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-05-31', tanggal: '2026-05-31', keterangan: 'Hari Raya Waisak', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-06-01', tanggal: '2026-06-01', keterangan: 'Hari Lahir Pancasila', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-06-16', tanggal: '2026-06-16', keterangan: 'Tahun Baru Islam 1448 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-08-17', tanggal: '2026-08-17', keterangan: 'HUT Kemerdekaan RI', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-08-25', tanggal: '2026-08-25', keterangan: 'Maulid Nabi Muhammad SAW', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2026-12-25', tanggal: '2026-12-25', keterangan: 'Hari Raya Natal', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-01-01', tanggal: '2027-01-01', keterangan: 'Tahun Baru Masehi', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-01-05', tanggal: '2027-01-05', keterangan: 'Isra Mikraj Nabi Muhammad SAW', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-02-06', tanggal: '2027-02-06', keterangan: 'Tahun Baru Imlek 2578', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-03-09', tanggal: '2027-03-09', keterangan: 'Hari Suci Nyepi', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-03-10', tanggal: '2027-03-10', keterangan: 'Idul Fitri 1448 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-03-11', tanggal: '2027-03-11', keterangan: 'Idul Fitri 1448 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-03-26', tanggal: '2027-03-26', keterangan: 'Wafat Yesus Kristus', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-05-01', tanggal: '2027-05-01', keterangan: 'Hari Buruh Internasional', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-05-06', tanggal: '2027-05-06', keterangan: 'Kenaikan Yesus Kristus', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-05-17', tanggal: '2027-05-17', keterangan: 'Idul Adha 1448 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-05-20', tanggal: '2027-05-20', keterangan: 'Hari Raya Waisak', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-06-01', tanggal: '2027-06-01', keterangan: 'Hari Lahir Pancasila', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-06-06', tanggal: '2027-06-06', keterangan: 'Tahun Baru Islam 1449 H', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-08-15', tanggal: '2027-08-15', keterangan: 'Maulid Nabi Muhammad SAW', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-08-17', tanggal: '2027-08-17', keterangan: 'HUT Kemerdekaan RI', jenjang: 'SEMUA', isNational: true },
+    { id: 'NAT-2027-12-25', tanggal: '2027-12-25', keterangan: 'Hari Raya Natal', jenjang: 'SEMUA', isNational: true }
+  ];
   const SPP_MONTHS = [
     { key: '2026-07', label: 'Juli 2026', short: 'Jul' },
     { key: '2026-08', label: 'Agustus 2026', short: 'Agu' },
@@ -76,8 +111,36 @@ window.Utils = (function () {
   }
 
   function isHoliday(dateStr, jenjang, settings) {
-    const holidays = (settings && settings.holidays) || [];
-    return holidays.find(h => String(h.tanggal) === String(dateStr) && (!h.jenjang || h.jenjang === 'SEMUA' || h.jenjang === jenjang)) || null;
+    const custom = (settings && settings.holidays) || [];
+    const foundCustom = custom.find(h => String(h.tanggal) === String(dateStr) && (!h.jenjang || h.jenjang === 'SEMUA' || h.jenjang === jenjang));
+    if (foundCustom) return foundCustom;
+    return ID_NATIONAL_HOLIDAYS.find(h => String(h.tanggal) === String(dateStr)) || null;
+  }
+
+  function getEventsOnDate(dateStr, jenjang, settings) {
+    const events = (settings && settings.school_events) || [];
+    return events.filter(ev => String(ev.tanggal) === String(dateStr) && (!ev.jenjang || ev.jenjang === 'SEMUA' || ev.jenjang === jenjang));
+  }
+
+  function countEffectiveWorkDays(monthKey, jenjang, settings) {
+    if (!/^\d{4}-\d{2}$/.test(String(monthKey || ''))) return 0;
+    const [yrStr, moStr] = String(monthKey).split('-');
+    const yr = Number(yrStr), mo = Number(moStr) - 1;
+    const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+    let count = 0;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = `${monthKey}-${String(d).padStart(2, '0')}`;
+      const dow = new Date(yr, mo, d).getDay();
+      if (dow === 0 || dow === 6) continue;
+      if (isHoliday(ds, jenjang || 'TK', settings)) continue;
+      count++;
+    }
+    return count;
+  }
+
+  function getAgeYearMonth(dobStr) {
+    if (!dobStr) return '';
+    return '';
   }
 
   function formatBytes(bytes) {
@@ -311,8 +374,8 @@ window.Utils = (function () {
   }
 
   return {
-    MONTHS_ID, MONTHS_SHORT, DAYS_SHORT, SPP_MONTHS,
-    esc, formatRp, formatDate, getDayShort, getTodayStr, isHoliday,
+    MONTHS_ID, MONTHS_SHORT, DAYS_SHORT, SPP_MONTHS, ID_NATIONAL_HOLIDAYS,
+    esc, formatRp, formatDate, getDayShort, getTodayStr, isHoliday, getEventsOnDate, countEffectiveWorkDays,
     formatBytes, terbilang, normalizeWa, waLink, initials,
     copyText, toast, compressImage, exportToExcel, qrSvg
   };
