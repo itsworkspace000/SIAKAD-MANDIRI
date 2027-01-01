@@ -33,6 +33,47 @@ window.App = (function () {
     } catch (_) {}
   }
 
+  // ==================== LOADING SPINNER OVERLAY ====================
+  let loadingCount = 0;
+  function showLoading(message = 'Memuat data...') {
+    loadingCount++;
+    let el = document.getElementById('global-loader');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'global-loader';
+      el.className = 'fixed inset-0 z-[200] bg-slate-900/35 backdrop-blur-[1px] flex items-center justify-center p-4';
+      el.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 px-6 py-5 flex items-center gap-3.5 max-w-xs w-full">
+          <div class="w-8 h-8 rounded-full border-4 border-brand-100 border-t-brand-800 animate-spin shrink-0"></div>
+          <div class="min-w-0">
+            <p id="global-loader-text" class="text-xs font-extrabold text-slate-900 truncate"></p>
+            <p class="text-[10px] text-slate-400">Mohon tunggu sebentar...</p>
+          </div>
+        </div>`;
+      document.body.appendChild(el);
+    }
+    const txt = document.getElementById('global-loader-text');
+    if (txt) txt.textContent = message;
+    el.classList.remove('hidden');
+  }
+
+  function hideLoading() {
+    loadingCount = Math.max(0, loadingCount - 1);
+    if (loadingCount === 0) {
+      const el = document.getElementById('global-loader');
+      if (el) el.classList.add('hidden');
+    }
+  }
+
+  async function withLoading(message, fn) {
+    showLoading(message);
+    try {
+      return await fn();
+    } finally {
+      hideLoading();
+    }
+  }
+
   // ==================== LOGIN SCREEN ====================
   function renderLogin() {
     const isLive = CFG.isLiveMode();
@@ -64,7 +105,7 @@ window.App = (function () {
             </div>
             <div>
               <label class="text-xs font-bold text-slate-600 block mb-1">Password</label>
-              <input name="password" type="password" ${isLive ? 'required' : ''} placeholder="${isLive ? 'Masukkan password akun' : 'Password / DDMMYYYY tgl lahir siswa'}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/30 focus:border-brand-600" />
+              <input name="password" type="password" ${isLive ? 'required' : ''} minlength="3" placeholder="${isLive ? 'Masukkan password (min. 3 karakter)' : 'Password / 123 / DDMMYYYY'}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/30 focus:border-brand-600" />
             </div>
             <button type="submit" class="w-full py-3 rounded-xl bg-brand-800 hover:bg-brand-900 text-white text-sm font-bold shadow-md transition">Masuk Sekarang</button>
           </form>
@@ -114,6 +155,7 @@ window.App = (function () {
   }
 
   async function doLogin(username, password) {
+    showLoading('Memverifikasi akun...');
     try {
       const res = await API.login(username, password);
       saveSession({ token: res.token, user: res.user });
@@ -122,6 +164,8 @@ window.App = (function () {
       await sync(false);
     } catch (err) {
       Utils.toast(err.message, 'error');
+    } finally {
+      hideLoading();
     }
   }
 
@@ -134,6 +178,7 @@ window.App = (function () {
 
   // ==================== SYNC DATA ====================
   async function sync(forceRefresh = false) {
+    showLoading(forceRefresh ? 'Menyinkronkan data terbaru...' : 'Memuat portal SIAKAD...');
     try {
       const res = await API.bootstrap(state.session, forceRefresh);
       state.data = res.data;
@@ -142,6 +187,8 @@ window.App = (function () {
     } catch (err) {
       Utils.toast('Gagal sinkronisasi: ' + err.message, 'error');
       if (String(err.message).toLowerCase().includes('sesi')) logout();
+    } finally {
+      hideLoading();
     }
   }
 
@@ -451,6 +498,7 @@ window.App = (function () {
   document.addEventListener('DOMContentLoaded', init);
 
   return {
-    state, navigate, setUi, sync, handleLogin, quickLogin, logout, toggleSidebar, togglePayMenu
+    state, navigate, setUi, sync, handleLogin, quickLogin, logout, toggleSidebar, togglePayMenu,
+    showLoading, hideLoading, withLoading
   };
 })();
